@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TV Monitor</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <h1>TV Monitor</h1>
+    <span id="device" class="muted"></span>
+  </div>
+  <div class="top-actions">
+    <span id="activity" class="pill"></span>
+    <button id="btn-survey" type="button">Survey now</button>
+    <button id="btn-scan" type="button">Band scan</button>
+  </div>
+</header>
+
+<section id="tuners" class="tuners" aria-label="Tuners"></section>
+
+<nav class="tabs" role="tablist">
+  <button role="tab" data-tab="stations" aria-selected="true">Stations</button>
+  <button role="tab" data-tab="scan">Band scan</button>
+  <button role="tab" data-tab="aim">Aim</button>
+  <button role="tab" data-tab="lineup">Lineup</button>
+</nav>
+
+<main>
+  <section id="tab-stations" class="tab">
+    <div class="card table-wrap"><table id="stations"></table></div>
+    <div id="station-detail"></div>
+  </section>
+  <section id="tab-scan" class="tab" hidden></section>
+  <section id="tab-aim" class="tab" hidden></section>
+  <section id="tab-lineup" class="tab" hidden></section>
+</main>
+
+<div id="tooltip" class="tooltip" role="tooltip" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>
