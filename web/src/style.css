@@ -1,0 +1,20 @@
+:root {
+  --tv-atsc1: #2a78d6;
+  --tv-atsc3: #eb6834;
+  --tv-nolock: #b5b3ad;
+  --tv-good: #0ca30c;
+  --tv-warn: #fab219;
+  --tv-crit: #d03b3b;
+  --tv-meter: #6f6e69;
+}
+
+[data-mantine-color-scheme="dark"] {
+  --tv-atsc1: #3987e5;
+  --tv-atsc3: #d95926;
+  --tv-nolock: #55544f;
+  --tv-meter: #a3a299;
+}
+
+body {
+  font-variant-numeric: tabular-nums;
+}

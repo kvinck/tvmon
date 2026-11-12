@@ -1,0 +1,80 @@
+{
+  "root": true,
+  "extends": [
+    "eslint:recommended",
+    "plugin:import/typescript",
+    "plugin:react/recommended",
+    "plugin:jsx-a11y/recommended",
+    "plugin:react-hooks/recommended",
+    "plugin:@typescript-eslint/recommended",
+    "plugin:@typescript-eslint/recommended-requiring-type-checking",
+    "plugin:@tanstack/eslint-plugin-query/recommended",
+    "prettier"
+  ],
+  "ignorePatterns": ["internal/**", "node_modules/**"],
+  "rules": {
+    "react/prop-types": 0,
+    "react/react-in-jsx-scope": 0,
+    "sort-imports": ["error", { "ignoreCase": true, "ignoreDeclarationSort": true }],
+    "import/order": [
+      1,
+      {
+        "groups": ["external", "builtin", "internal", "sibling", "parent", "index"],
+        "pathGroupsExcludedImportTypes": ["internal"],
+        "alphabetize": { "order": "asc", "caseInsensitive": true }
+      }
+    ]
+  },
+  "overrides": [
+    {
+      "files": ["web/src/components/**/*.{ts,tsx}", "web/src/pages/**/*.{ts,tsx}", "web/src/utils/**/*.{ts,tsx}"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "axios",
+                "message": "Views must not speak HTTP. Put the request in src/services and expose it through a hook in src/hooks/api."
+              },
+              {
+                "name": "@/services/apiClient",
+                "message": "Views must not speak HTTP. Put the request in src/services and expose it through a hook in src/hooks/api."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["web/src/hooks/**/*.{ts,tsx}"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "@/services/apiClient",
+                "message": "Hooks compose services; only src/services may hold the Axios client."
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "plugins": ["react", "import", "jsx-a11y", "@typescript-eslint"],
+  "parser": "@typescript-eslint/parser",
+  "parserOptions": {
+    "ecmaVersion": 2023,
+    "sourceType": "module",
+    "project": "./tsconfig.json",
+    "ecmaFeatures": { "jsx": true }
+  },
+  "env": { "es6": true, "browser": true, "node": true },
+  "settings": {
+    "react": { "version": "detect" },
+    "import/parsers": { "@typescript-eslint/parser": [".ts", ".tsx"] },
+    "import/resolver": { "typescript": { "alwaysTryTypes": true } }
+  }
+}

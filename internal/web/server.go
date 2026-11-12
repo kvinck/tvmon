@@ -8,7 +8,9 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"path"
 	"strconv"
+	"strings"
 	"time"
 
 	"tvmon/internal/analysis"
@@ -17,8 +19,10 @@ import (
 	"tvmon/internal/store"
 )
 
-//go:embed static
-var staticFS embed.FS
+// The Vite build writes the single-page app into dist/app; see vite.config.js.
+//
+//go:embed all:dist
+var distFS embed.FS
 
 type server struct {
 	dev   *hdhr.Device
@@ -43,12 +47,36 @@ func Handler(dev *hdhr.Device, st *store.Store, mon *monitor.Monitor) http.Handl
 	mux.HandleFunc("POST /api/aim", s.startAim)
 	mux.HandleFunc("DELETE /api/aim", s.stopAim)
 
-	static, err := fs.Sub(staticFS, "static")
+	app, err := fs.Sub(distFS, "dist/app")
 	if err != nil {
 		panic(err) // the embedded directory is fixed at build time
 	}
-	mux.Handle("GET /", http.FileServerFS(static))
+	if _, err := fs.Stat(app, "index.html"); err != nil {
+		slog.Warn("frontend not built into this binary; run npm run build before go build")
+	}
+	mux.Handle("GET /", spaHandler(app))
 	return mux
+}
+
+// spaHandler serves the built frontend's files and answers every other path
+// with index.html, so that client-side routes such as /scan load the app on
+// a refresh or a direct link.
+func spaHandler(app fs.FS) http.Handler {
+	files := http.FileServerFS(app)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			http.NotFound(w, r)
+			return
+		}
+		name := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
+		if name != "" {
+			if info, err := fs.Stat(app, name); err == nil && !info.IsDir() {
+				files.ServeHTTP(w, r)
+				return
+			}
+		}
+		http.ServeFileFS(w, r, app, "index.html")
+	})
 }
 
 func writeJSON(w http.ResponseWriter, v any) {

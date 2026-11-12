@@ -1,0 +1,204 @@
+// Shapes of the JSON served by internal/web. Field names and nullability
+// mirror the Go types they are encoded from.
+
+export type Standard = "atsc1" | "atsc3";
+export type Health = "good" | "degraded" | "failed";
+
+export interface TunerStatus {
+  channel: string;
+  lock: string;
+  signalPct: number;
+  signalDbm: number;
+  snqPct: number;
+  snrDb: number;
+  seqPct: number;
+  bps: number;
+  pps: number;
+}
+
+export interface PLP {
+  id: number;
+  subframe: number;
+  modulation: string;
+  codeRate: string;
+  layer: string;
+  timeInterleaver: string;
+  lls: boolean;
+  /** Null when the PLP was not selected for decoding. */
+  locked: boolean | null;
+}
+
+export interface Service {
+  program: number;
+  vchannel: string;
+  name: string;
+  encrypted: boolean;
+}
+
+export interface Sample {
+  freqHz: number;
+  time: string;
+  tuner: number;
+  locked: boolean;
+  signalDbm: number;
+  snrDb: number;
+  snrMinDb: number;
+  seqPct: number;
+  seqMinPct: number;
+  demodBps: number;
+  plps: PLP[];
+  health: Health;
+}
+
+export interface Range {
+  min: number;
+  avg: number;
+  max: number;
+}
+
+export interface PLPSummary {
+  id: number;
+  modulation: string;
+  codeRate: string;
+  selected: number;
+  locked: number;
+  minLockSnrDb: number | null;
+  maxFailSnrDb: number | null;
+}
+
+export interface Summary {
+  samples: number;
+  good: number;
+  degraded: number;
+  failed: number;
+  snrDb: Range | null;
+  signalDbm: Range | null;
+  plps: PLPSummary[];
+}
+
+export interface L1Basic {
+  version: number;
+  llsFlag: boolean;
+  returnChannel: boolean;
+  mimoScatteredPilot: boolean;
+  numSubframes: number;
+  preambleSymbols: number;
+  preambleReducedCarriers: number;
+  timeInfo: string;
+  paprReduction: string;
+  frameLengthMode: string;
+  l1DetailBytes: number;
+  l1DetailFecType: number;
+  firstSubframe: {
+    mimo: boolean;
+    miso: string;
+    fftSize: string;
+    reducedCarriers: number;
+    guardInterval: string;
+    ofdmSymbols: number;
+    pilotPattern: string;
+    pilotBoost: number;
+  };
+}
+
+export interface Station {
+  freqHz: number;
+  rfChannel: number;
+  standard: Standard;
+  /** ATSC 1.0 TSID or ATSC 3.0 BSID; null until received. */
+  tsid: number | null;
+  firstSeen: string;
+  lastSeen: string;
+  services: Service[];
+  l1: L1Basic | null;
+  /** Most recent sample in the last 24 hours. */
+  latest: Sample | null;
+  day: Summary;
+}
+
+export interface SamplesResponse {
+  samples: Sample[];
+  summary: Summary;
+}
+
+export interface ScanPoint {
+  rfChannel: number;
+  freqHz: number;
+  /** Null when nothing locked. */
+  standard: Standard | null;
+  signalDbm: number;
+  snrDb: number;
+}
+
+export interface Scan {
+  id: number;
+  started: string;
+  finished: string | null;
+  points: ScanPoint[];
+}
+
+export interface ScanProgress {
+  rfChannel: number;
+  done: number;
+  total: number;
+}
+
+export interface MonitorStatus {
+  activity: string;
+  scan: ScanProgress | null;
+  lastSurvey: string | null;
+  nextSurvey: string | null;
+  intervalSeconds: number;
+  dwellSeconds: number;
+  tunerCount: number;
+  atsc3Tuners: number[];
+}
+
+export interface Tuner {
+  tuner: number;
+  atsc3: boolean;
+  status: TunerStatus | null;
+  vchannel: string;
+  target: string;
+  /** What tvmon is using the tuner for, or "". */
+  holder: string;
+  error?: string;
+}
+
+export interface Device {
+  FriendlyName: string;
+  ModelNumber: string;
+  FirmwareName: string;
+  FirmwareVersion: string;
+  DeviceID: string;
+  TunerCount: number;
+}
+
+export interface LineupEntry {
+  GuideNumber: string;
+  GuideName: string;
+  VideoCodec: string;
+  AudioCodec: string;
+  HD: number;
+  DRM: number;
+  SignalStrength: number;
+  SignalQuality: number;
+  freqHz: number | null;
+  rfChannel: number | null;
+  standard: Standard | null;
+}
+
+export interface AimReading {
+  time: string;
+  status: TunerStatus;
+  plps: PLP[];
+}
+
+export interface AimState {
+  freqHz: number;
+  rfChannel: number;
+  standard: Standard;
+  tuner: number;
+  started: string;
+  readings: AimReading[];
+}

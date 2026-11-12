@@ -48,13 +48,28 @@ other program locks HDHomeRun tuners.
 
 ## Build
 
-Requires Go 1.27+.
+Requires Go 1.27+ and Node.js with npm. The web UI (React, Mantine, TanStack
+Query and Table) lives in `web/` and is built into `internal/web/dist/app`,
+which the Go binary embeds; every `make` build target rebuilds it first.
 
 ```sh
-make test
+make test          # go vet, go test, ESLint, tsc, Vitest
+make build         # ./tvmon for this machine
 make linux-amd64   # dist/tvmon-linux-amd64 (static, CGO disabled)
 make linux-arm64   # for ARM hosts
 ```
+
+## Develop
+
+Run the Go server against the device, then the Vite dev server, which hot
+reloads the UI and proxies `/api` to port 8080:
+
+```sh
+go run ./cmd/tvmon -device 10.0.0.103   # terminal 1
+npm run dev                             # terminal 2, open http://localhost:5173
+```
+
+A plain `go build` without `npm run build` first produces a binary with no UI.
 
 ## Install in a Debian LXC (Proxmox)
 
