@@ -39,6 +39,7 @@ func Handler(dev *hdhr.Device, st *store.Store, mon *monitor.Monitor) http.Handl
 	mux.HandleFunc("GET /api/stations", s.stations)
 	mux.HandleFunc("GET /api/stations/{freq}/samples", s.samples)
 	mux.HandleFunc("DELETE /api/stations/{freq}", s.deleteStation)
+	mux.HandleFunc("GET /api/stations/{freq}/capture", s.capture)
 	mux.HandleFunc("GET /api/lineup", s.lineup)
 	mux.HandleFunc("GET /api/scan", s.latestScan)
 	mux.HandleFunc("POST /api/scan", s.requestScan)
@@ -152,6 +153,9 @@ type stationView struct {
 	// Latest is the most recent sample in the last 24 hours, if any.
 	Latest *sampleView      `json:"latest"`
 	Day    analysis.Summary `json:"day"`
+	// PLPGroups are the PLP selections that can be decoded together, from
+	// the latest sample; empty for ATSC 1.0 or when nothing was sampled.
+	PLPGroups [][]int `json:"plpGroups"`
 }
 
 func (s *server) stations(w http.ResponseWriter, r *http.Request) {
@@ -173,7 +177,7 @@ func (s *server) stations(w http.ResponseWriter, r *http.Request) {
 
 	views := []stationView{}
 	for _, tx := range txs {
-		v := stationView{Transmitter: tx, Day: analysis.Summarize(byFreq[tx.FreqHz])}
+		v := stationView{Transmitter: tx, Day: analysis.Summarize(byFreq[tx.FreqHz]), PLPGroups: [][]int{}}
 		if tx.L1Detail != "" {
 			if l1, err := hdhr.DecodeL1Detail(tx.L1Detail); err == nil {
 				v.L1 = &l1
@@ -184,6 +188,9 @@ func (s *server) stations(w http.ResponseWriter, r *http.Request) {
 		if smps := byFreq[tx.FreqHz]; len(smps) > 0 {
 			latest := viewSample(smps[len(smps)-1])
 			v.Latest = &latest
+			if groups := monitor.PLPGroups(latest.PLPs); len(groups) > 0 {
+				v.PLPGroups = groups
+			}
 		}
 		views = append(views, v)
 	}
@@ -307,27 +314,19 @@ func (s *server) startAim(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	txs, err := s.store.Transmitters(r.Context())
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, err)
+	tx, ok := s.transmitter(w, r, req.FreqHz)
+	if !ok {
 		return
 	}
-	for _, tx := range txs {
-		if tx.FreqHz != req.FreqHz {
-			continue
-		}
-		err := s.mon.StartAim(r.Context(), tx.Standard, tx.FreqHz)
-		switch {
-		case errors.Is(err, monitor.ErrNoTuner):
-			writeError(w, http.StatusConflict, err)
-		case err != nil:
-			writeError(w, http.StatusBadGateway, err)
-		default:
-			writeJSON(w, s.mon.Aim())
-		}
-		return
+	err := s.mon.StartAim(r.Context(), tx.Standard, tx.FreqHz)
+	switch {
+	case errors.Is(err, monitor.ErrNoTuner):
+		writeError(w, http.StatusConflict, err)
+	case err != nil:
+		writeError(w, http.StatusBadGateway, err)
+	default:
+		writeJSON(w, s.mon.Aim())
 	}
-	writeError(w, http.StatusNotFound, errors.New("unknown transmitter"))
 }
 
 func (s *server) stopAim(w http.ResponseWriter, r *http.Request) {

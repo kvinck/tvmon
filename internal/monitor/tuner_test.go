@@ -25,7 +25,7 @@ func TestPLPGroups(t *testing.T) {
 		{"orphan enhanced", []hdhr.PLP{core(0, 0), enh(3, 1)}, [][]int{{0}, {3}}},
 	}
 	for _, tc := range cases {
-		got := plpGroups(tc.plps)
+		got := PLPGroups(tc.plps)
 		if !slices.EqualFunc(got, tc.want, slices.Equal) {
 			t.Errorf("%s: got %v, want %v", tc.name, got, tc.want)
 		}

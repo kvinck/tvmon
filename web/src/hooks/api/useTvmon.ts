@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import {
+  downloadCapture,
   fetchAim,
   fetchDevice,
   fetchLineup,
@@ -112,3 +113,5 @@ export function useForgetStation() {
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["stations"] }),
   });
 }
+
+export const useCapture = () => useMutation({ mutationFn: downloadCapture });

@@ -33,6 +33,7 @@ function station(rfChannel: number, latest: Partial<Sample> | null): Station {
       ...latest,
     },
     day: emptySummary,
+    plpGroups: [],
   };
 }
 

@@ -15,6 +15,7 @@ import { useDisclosure } from "@mantine/hooks";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { PLPLockBadge, StandardBadge } from "@/components/Badges";
 import HistoryChart from "@/components/HistoryChart";
+import CaptureCard from "@/components/stations/CaptureCard";
 import StatTile from "@/components/StatTile";
 import { useForgetStation, useStartAim, useStationSamples } from "@/hooks/api/useTvmon";
 import { STANDARD_COLOR } from "@/theme";
@@ -302,6 +303,8 @@ export default function StationDetail({ station }: { station: Station }) {
       </SimpleGrid>
 
       {station.standard === "atsc3" && sum && <PLPCard station={station} summary={sum} />}
+
+      {station.standard === "atsc3" && <CaptureCard station={station} />}
 
       <SimpleGrid cols={{ base: 1, lg: 2 }} spacing="md">
         <ServicesCard station={station} />

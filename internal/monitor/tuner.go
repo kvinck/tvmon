@@ -43,33 +43,45 @@ func (m *Monitor) candidates(std hdhr.Standard) []int {
 
 func (m *Monitor) acquire(std hdhr.Standard, holder string) (lease, error) {
 	for _, t := range m.candidates(std) {
-		st, err := m.dev.TunerStatus(t)
-		if err != nil {
-			return lease{}, err
+		if !m.claim(t, holder) {
+			continue // this application is streaming from it
 		}
-		if !st.Idle() {
-			continue
-		}
-		key := rand.Uint32N(1<<31) + 1
-		if err := m.dev.AcquireLock(t, key); err != nil {
-			if _, ok := errors.AsType[*hdhr.DeviceError](err); ok {
-				continue // locked by another client
-			}
-			return lease{}, err
-		}
-		// Another client may have tuned between the idle check and the lock.
-		st, err = m.dev.TunerStatus(t)
-		if err != nil || !st.Idle() {
-			m.release(lease{t, key})
+		l, ok, err := m.lockIdle(t)
+		if err != nil || !ok {
+			m.setHolder(t, "")
 			if err != nil {
 				return lease{}, err
 			}
 			continue
 		}
-		m.setHolder(t, holder)
-		return lease{t, key}, nil
+		return l, nil
 	}
 	return lease{}, ErrNoTuner
+}
+
+// lockIdle locks tuner if it is idle, reporting false when it is in use.
+func (m *Monitor) lockIdle(t int) (lease, bool, error) {
+	st, err := m.dev.TunerStatus(t)
+	if err != nil {
+		return lease{}, false, err
+	}
+	if !st.Idle() {
+		return lease{}, false, nil
+	}
+	key := rand.Uint32N(1<<31) + 1
+	if err := m.dev.AcquireLock(t, key); err != nil {
+		if _, ok := errors.AsType[*hdhr.DeviceError](err); ok {
+			return lease{}, false, nil // locked by another client
+		}
+		return lease{}, false, err
+	}
+	// Another client may have tuned between the idle check and the lock.
+	st, err = m.dev.TunerStatus(t)
+	if err != nil || !st.Idle() {
+		m.release(lease{t, key})
+		return lease{}, false, err
+	}
+	return lease{t, key}, true, nil
 }
 
 func (m *Monitor) release(l lease) {
@@ -146,14 +158,14 @@ func (m *Monitor) tune(ctx context.Context, l lease, std hdhr.Standard, freqHz i
 	return m.dev.TunerStatus(l.tuner)
 }
 
-// plpGroups returns the PLP selections that together measure every PLP. An
+// PLPGroups returns the PLP selections that together measure every PLP. An
 // enhanced-layer (LDM) PLP only decodes together with its core PLP, so it
 // is grouped with the lowest-ID core PLP of its subframe. Every other PLP
 // is selected alone, because the FLEX 4K loses lock entirely with some
 // multi-PLP selections that are each decodable on their own (observed:
 // core PLPs 0 and 16 of the same subframe). The first group contains the
 // lowest PLP ID, which is what the device decodes by default.
-func plpGroups(plps []hdhr.PLP) [][]int {
+func PLPGroups(plps []hdhr.PLP) [][]int {
 	sorted := slices.Clone(plps)
 	slices.SortFunc(sorted, func(a, b hdhr.PLP) int { return a.ID - b.ID })
 	lowestCore := map[int]int{}
@@ -194,7 +206,7 @@ func (m *Monitor) measurePLPs(ctx context.Context, l lease, freqHz int64, plps [
 		index[p.ID] = i
 	}
 	var totalBPS int64
-	for _, group := range plpGroups(plps) {
+	for _, group := range PLPGroups(plps) {
 		reported, err := m.decodePLPs(ctx, l, freqHz, group)
 		if err != nil {
 			return nil, 0, err

@@ -114,6 +114,18 @@ export interface Station {
   /** Most recent sample in the last 24 hours. */
   latest: Sample | null;
   day: Summary;
+  /** PLP selections that decode together; empty for ATSC 1.0 or before the first sample. */
+  plpGroups: number[][];
+}
+
+export type CaptureFormat = "alp-pcap" | "ipv4-pcap";
+
+export interface CaptureRequest {
+  freqHz: number;
+  format: CaptureFormat;
+  seconds: number;
+  /** Empty lets the device pick its default PLP. */
+  plps: number[];
 }
 
 export interface SamplesResponse {

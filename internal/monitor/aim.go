@@ -80,7 +80,7 @@ func (m *Monitor) tuneForAim(ctx context.Context, l lease, std hdhr.Standard, fr
 	if err != nil {
 		return err
 	}
-	if groups := plpGroups(info.PLPs); len(groups) > 0 && len(groups[0]) > 1 {
+	if groups := PLPGroups(info.PLPs); len(groups) > 0 && len(groups[0]) > 1 {
 		return m.dev.Tune(l.tuner, channelString(std, freqHz, groups[0]), l.key)
 	}
 	return nil

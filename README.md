@@ -27,6 +27,8 @@ dependencies. History is kept in a local SQLite file.
   which each PLP has been observed to fail and to decode, and the decoded
   ATSC 3.0 L1-Basic signaling (FFT size, guard interval, pilot pattern,
   subframes).
+- **Packet capture** (DEV firmware): downloads an ALP or IPv4 packet capture
+  of an ATSC 3.0 PLP selection for Wireshark.
 - **Aim**: dedicates one tuner to a transmitter and reads it every second for
   antenna alignment.
 - **Tuners and lineup**: live state of every tuner, including which client is

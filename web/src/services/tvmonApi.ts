@@ -1,5 +1,15 @@
-import apiClient, { getApiErrorMessage } from "@/services/apiClient";
-import { AimState, Device, LineupEntry, MonitorStatus, SamplesResponse, Scan, Station, Tuner } from "@/types/api";
+import apiClient, { getApiErrorMessage, getBlobErrorMessage } from "@/services/apiClient";
+import {
+  AimState,
+  CaptureRequest,
+  Device,
+  LineupEntry,
+  MonitorStatus,
+  SamplesResponse,
+  Scan,
+  Station,
+  Tuner,
+} from "@/types/api";
 
 async function get<T>(path: string, fallback: string): Promise<T> {
   try {
@@ -34,3 +44,23 @@ export const requestSurvey = () => send("post", "/survey", "Failed to start surv
 export const startAim = (freqHz: number) => send("post", "/aim", "Failed to start aiming", { freqHz });
 export const stopAim = () => send("delete", "/aim", "Failed to stop aiming");
 export const forgetStation = (freqHz: number) => send("delete", `/stations/${freqHz}`, "Failed to forget station");
+
+export interface CaptureFile {
+  blob: Blob;
+  filename: string;
+}
+
+/** Records a packet capture; resolves once the device finishes the requested duration. */
+export async function downloadCapture({ freqHz, format, seconds, plps }: CaptureRequest): Promise<CaptureFile> {
+  try {
+    const response = await apiClient.get<Blob>(`/stations/${freqHz}/capture`, {
+      params: { format, seconds, plps: plps.join(",") || undefined },
+      responseType: "blob",
+    });
+    const disposition = String(response.headers["content-disposition"] ?? "");
+    const filename = /filename="([^"]+)"/.exec(disposition)?.[1] ?? "capture.pcap";
+    return { blob: response.data, filename };
+  } catch (error) {
+    throw new Error(await getBlobErrorMessage(error, "Capture failed"));
+  }
+}
