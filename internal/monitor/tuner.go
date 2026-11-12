@@ -1,0 +1,268 @@
+package monitor
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"math/rand/v2"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"tvmon/internal/hdhr"
+)
+
+// ErrNoTuner means every suitable tuner is in use by another client.
+var ErrNoTuner = errors.New("no idle tuner available")
+
+const pollEvery = 250 * time.Millisecond
+
+// lease is a tuner this application has locked with a lockkey so that DVR
+// clients will not be handed the tuner mid-measurement.
+type lease struct {
+	tuner int
+	key   uint32
+}
+
+// candidates orders tuners able to receive std. ATSC 1.0 prefers tuners
+// without ATSC 3.0 support so the scarcer 3.0 tuners stay free for others.
+func (m *Monitor) candidates(std hdhr.Standard) []int {
+	var preferred, fallback []int
+	for t := range m.tunerCount {
+		switch {
+		case m.atsc3Tuners[t]:
+			fallback = append(fallback, t)
+		case std == hdhr.ATSC1:
+			preferred = append(preferred, t)
+		}
+	}
+	return append(preferred, fallback...)
+}
+
+func (m *Monitor) acquire(std hdhr.Standard, holder string) (lease, error) {
+	for _, t := range m.candidates(std) {
+		st, err := m.dev.TunerStatus(t)
+		if err != nil {
+			return lease{}, err
+		}
+		if !st.Idle() {
+			continue
+		}
+		key := rand.Uint32N(1<<31) + 1
+		if err := m.dev.AcquireLock(t, key); err != nil {
+			if _, ok := errors.AsType[*hdhr.DeviceError](err); ok {
+				continue // locked by another client
+			}
+			return lease{}, err
+		}
+		// Another client may have tuned between the idle check and the lock.
+		st, err = m.dev.TunerStatus(t)
+		if err != nil || !st.Idle() {
+			m.release(lease{t, key})
+			if err != nil {
+				return lease{}, err
+			}
+			continue
+		}
+		m.setHolder(t, holder)
+		return lease{t, key}, nil
+	}
+	return lease{}, ErrNoTuner
+}
+
+func (m *Monitor) release(l lease) {
+	if err := m.dev.Tune(l.tuner, "none", l.key); err != nil {
+		slog.Warn("untune failed", "tuner", l.tuner, "err", err)
+	}
+	if err := m.dev.ReleaseLock(l.tuner, l.key); err != nil {
+		slog.Warn("lockkey release failed", "tuner", l.tuner, "err", err)
+	}
+	m.setHolder(l.tuner, "")
+}
+
+func channelString(std hdhr.Standard, freqHz int64, plps []int) string {
+	ch := fmt.Sprintf("%s:%d", std.Modulation(), freqHz)
+	if len(plps) > 0 {
+		ids := make([]string, len(plps))
+		for i, id := range plps {
+			ids[i] = strconv.Itoa(id)
+		}
+		ch += ":" + strings.Join(ids, "+")
+	}
+	return ch
+}
+
+// waitLock polls until the demodulator locks or the timeout passes.
+func (m *Monitor) waitLock(ctx context.Context, tuner int, timeout time.Duration) (hdhr.TunerStatus, error) {
+	deadline := time.Now().Add(timeout)
+	for {
+		st, err := m.dev.TunerStatus(tuner)
+		if err != nil || st.Locked() || time.Now().After(deadline) {
+			return st, err
+		}
+		if err := sleep(ctx, pollEvery); err != nil {
+			return st, err
+		}
+	}
+}
+
+func lockTimeout(std hdhr.Standard) time.Duration {
+	if std == hdhr.ATSC3 {
+		return 5 * time.Second
+	}
+	return 3 * time.Second
+}
+
+// settleTime is how long readings need after lock before they are
+// representative: 8VSB symbol error quality reads 0 for roughly the first
+// second, and ATSC 3.0 signal power keeps drifting for several seconds.
+func settleTime(std hdhr.Standard) time.Duration {
+	if std == hdhr.ATSC3 {
+		return 5 * time.Second
+	}
+	return 1500 * time.Millisecond
+}
+
+// plpDecodeTimeout bounds the wait for selected PLPs to decode after a
+// retune. Robust PLPs with the hybrid time interleaver were observed to take
+// about 6 seconds.
+const plpDecodeTimeout = 9 * time.Second
+
+// tune tunes with the device's default PLP selection, waits for lock and
+// then for readings to settle. It returns the status read after settling.
+func (m *Monitor) tune(ctx context.Context, l lease, std hdhr.Standard, freqHz int64) (hdhr.TunerStatus, error) {
+	if err := m.dev.Tune(l.tuner, channelString(std, freqHz, nil), l.key); err != nil {
+		return hdhr.TunerStatus{}, err
+	}
+	st, err := m.waitLock(ctx, l.tuner, lockTimeout(std))
+	if err != nil || !st.Locked() {
+		return st, err
+	}
+	if err := sleep(ctx, settleTime(std)); err != nil {
+		return st, err
+	}
+	return m.dev.TunerStatus(l.tuner)
+}
+
+// plpGroups returns the PLP selections that together measure every PLP. An
+// enhanced-layer (LDM) PLP only decodes together with its core PLP, so it
+// is grouped with the lowest-ID core PLP of its subframe. Every other PLP
+// is selected alone, because the FLEX 4K loses lock entirely with some
+// multi-PLP selections that are each decodable on their own (observed:
+// core PLPs 0 and 16 of the same subframe). The first group contains the
+// lowest PLP ID, which is what the device decodes by default.
+func plpGroups(plps []hdhr.PLP) [][]int {
+	sorted := slices.Clone(plps)
+	slices.SortFunc(sorted, func(a, b hdhr.PLP) int { return a.ID - b.ID })
+	lowestCore := map[int]int{}
+	for _, p := range sorted {
+		if _, ok := lowestCore[p.Subframe]; !ok && p.Layer != "enhanced" {
+			lowestCore[p.Subframe] = p.ID
+		}
+	}
+	paired := map[int]bool{}
+	var groups [][]int
+	for _, p := range sorted {
+		if p.Layer != "enhanced" {
+			continue
+		}
+		if core, ok := lowestCore[p.Subframe]; ok {
+			groups = append(groups, []int{core, p.ID})
+			paired[core] = true
+		} else {
+			groups = append(groups, []int{p.ID})
+		}
+	}
+	for _, p := range sorted {
+		if p.Layer != "enhanced" && !paired[p.ID] {
+			groups = append(groups, []int{p.ID})
+		}
+	}
+	slices.SortFunc(groups, func(a, b []int) int { return slices.Min(a) - slices.Min(b) })
+	return groups
+}
+
+// measurePLPs tunes each PLP group in turn and returns plps with Locked set
+// to whether each PLP decoded, plus the summed payload rate of all groups.
+func (m *Monitor) measurePLPs(ctx context.Context, l lease, freqHz int64, plps []hdhr.PLP) ([]hdhr.PLP, int64, error) {
+	out := slices.Clone(plps)
+	index := map[int]int{}
+	for i, p := range out {
+		out[i].Locked = nil
+		index[p.ID] = i
+	}
+	var totalBPS int64
+	for _, group := range plpGroups(plps) {
+		reported, err := m.decodePLPs(ctx, l, freqHz, group)
+		if err != nil {
+			return nil, 0, err
+		}
+		anyDecoded := false
+		for _, id := range group {
+			if i, ok := index[id]; ok {
+				locked := reported[id] // a PLP missing from the report did not decode
+				out[i].Locked = &locked
+				anyDecoded = anyDecoded || locked
+			}
+		}
+		if !anyDecoded {
+			continue
+		}
+		// The payload rate is a one-second average that reads 0 or partial
+		// right after decoding starts.
+		if err := sleep(ctx, 2*time.Second); err != nil {
+			return nil, 0, err
+		}
+		dbg, err := m.dev.TunerDebug(l.tuner)
+		if err != nil {
+			return nil, 0, err
+		}
+		totalBPS += dbg.DemodBPS
+	}
+	return out, totalBPS, nil
+}
+
+// decodePLPs retunes an ATSC 3.0 channel to decode the given PLPs and polls
+// until all of them decode or plpDecodeTimeout passes. It returns the last
+// reported decode status by PLP ID.
+func (m *Monitor) decodePLPs(ctx context.Context, l lease, freqHz int64, ids []int) (map[int]bool, error) {
+	if err := m.dev.Tune(l.tuner, channelString(hdhr.ATSC3, freqHz, ids), l.key); err != nil {
+		return nil, err
+	}
+	deadline := time.Now().Add(plpDecodeTimeout)
+	for {
+		info, err := m.dev.PLPInfo(l.tuner)
+		if err != nil {
+			return nil, err
+		}
+		reported := map[int]bool{}
+		for _, p := range info.PLPs {
+			if p.Locked != nil {
+				reported[p.ID] = *p.Locked
+			}
+		}
+		all := true
+		for _, id := range ids {
+			all = all && reported[id]
+		}
+		if all || time.Now().After(deadline) {
+			return reported, nil
+		}
+		if err := sleep(ctx, 500*time.Millisecond); err != nil {
+			return nil, err
+		}
+	}
+}
+
+func sleep(ctx context.Context, d time.Duration) error {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-t.C:
+		return nil
+	}
+}
