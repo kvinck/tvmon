@@ -150,9 +150,11 @@ export interface Scan {
 }
 
 export interface ScanProgress {
-  rfChannel: number;
+  /** RF channels whose result is recorded. */
   done: number;
   total: number;
+  /** RF channels being probed right now, one per busy tuner. */
+  probing: number[];
 }
 
 export interface MonitorStatus {

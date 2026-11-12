@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sync"
 	"time"
 
@@ -69,9 +70,11 @@ func New(dev *hdhr.Device, st *store.Store, cfg Config) *Monitor {
 }
 
 type ScanProgress struct {
-	RFChannel int `json:"rfChannel"`
-	Done      int `json:"done"`
-	Total     int `json:"total"`
+	// Done counts RF channels whose result is recorded.
+	Done  int `json:"done"`
+	Total int `json:"total"`
+	// Probing lists the RF channels being probed right now, in order.
+	Probing []int `json:"probing"`
 }
 
 type Status struct {
@@ -105,6 +108,7 @@ func (m *Monitor) Status() Status {
 	}
 	if m.scan != nil {
 		p := *m.scan
+		p.Probing = slices.Clone(p.Probing)
 		s.Scan = &p
 	}
 	return s
@@ -151,8 +155,8 @@ func trySignal(ch chan struct{}) bool {
 }
 
 // Run scans when no transmitters are known yet, then surveys every
-// interval. Scan and survey requests are handled here so that only one of
-// them uses a tuner at a time.
+// interval. Scans and surveys take turns, and each spreads its work across
+// every idle tuner.
 func (m *Monitor) Run(ctx context.Context) {
 	m.releaseStaleLocks()
 	txs, err := m.store.Transmitters(ctx)
@@ -213,48 +217,96 @@ func (m *Monitor) runScan(ctx context.Context) {
 	m.mu.Unlock()
 }
 
-// bandScan probes every us-bcast RF channel for ATSC 1.0 and then 3.0,
-// records what was found, and adds locked channels as transmitters.
+// bandScan probes every us-bcast RF channel for ATSC 1.0 and then 3.0 on
+// all idle tuners at once, records what was found, and adds locked channels
+// as transmitters.
 func (m *Monitor) bandScan(ctx context.Context) error {
-	l, err := m.acquire(hdhr.ATSC3, "band scan")
-	if err != nil {
-		return err
-	}
-	defer m.release(l)
-
 	scanID, err := m.store.BeginScan(ctx, time.Now())
 	if err != nil {
 		return err
 	}
 	total := hdhr.LastRFChannel - hdhr.FirstRFChannel + 1
-	for ch := hdhr.FirstRFChannel; ch <= hdhr.LastRFChannel; ch++ {
-		done := ch - hdhr.FirstRFChannel
-		m.mu.Lock()
-		m.scan = &ScanProgress{RFChannel: ch, Done: done, Total: total}
-		m.activity = fmt.Sprintf("band scan: RF %d (%d/%d)", ch, done+1, total)
-		m.mu.Unlock()
+	m.updateScan(func(s *ScanProgress) { *s = ScanProgress{Total: total, Probing: []int{}} })
 
-		point, found, err := m.probe(ctx, l, ch)
-		if err != nil {
-			return err
-		}
-		if err := m.store.AddScanPoint(ctx, scanID, point); err != nil {
-			return err
-		}
-		if found != nil {
-			slog.Info("found transmitter", "rf", ch, "standard", found.Standard, "services", len(found.Services))
-			if err := m.store.RecordTransmitter(ctx, *found); err != nil {
-				return err
-			}
-		}
+	p := newPool()
+	for ch := hdhr.FirstRFChannel; ch <= hdhr.LastRFChannel; ch++ {
+		p.add(m.probeJob(p, scanID, ch, []hdhr.Standard{hdhr.ATSC1, hdhr.ATSC3}))
+	}
+	left := p.run(ctx, m.tunerCount, m.ATSC3Capable)
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	if len(left) > 0 {
+		slog.Warn("band scan skipped channels: every suitable tuner busy", "channels", len(left))
 	}
 	return m.store.FinishScan(ctx, scanID, time.Now())
 }
 
-func (m *Monitor) probe(ctx context.Context, l lease, ch int) (store.ScanPoint, *store.TransmitterUpdate, error) {
+// probeJob looks for a transmitter on RF channel ch in each of stds. A tuner
+// without ATSC 3.0 support probes only ATSC 1.0 and, finding nothing, queues
+// the ATSC 3.0 probe for a tuner that has it.
+func (m *Monitor) probeJob(p *pool, scanID int64, ch int, stds []hdhr.Standard) job {
+	return job{
+		name:  fmt.Sprintf("probe RF %d", ch),
+		atsc3: !slices.Contains(stds, hdhr.ATSC1),
+		run: func(ctx context.Context, tuner int) error {
+			try, rest := stds, []hdhr.Standard(nil)
+			if !m.atsc3Tuners[tuner] {
+				try = []hdhr.Standard{hdhr.ATSC1}
+				rest = slices.DeleteFunc(slices.Clone(stds), func(s hdhr.Standard) bool { return s == hdhr.ATSC1 })
+			}
+			l, err := m.lockTuner(ctx, tuner, "band scan")
+			if err != nil {
+				return err
+			}
+			defer m.release(l)
+
+			m.updateScan(func(s *ScanProgress) {
+				s.Probing = append(s.Probing, ch)
+				slices.Sort(s.Probing)
+			})
+			defer m.updateScan(func(s *ScanProgress) {
+				s.Probing = slices.DeleteFunc(s.Probing, func(c int) bool { return c == ch })
+			})
+
+			point, found, err := m.probe(ctx, l, ch, try)
+			if err != nil {
+				return err
+			}
+			if found == nil && len(rest) > 0 {
+				p.add(m.probeJob(p, scanID, ch, rest))
+				return nil
+			}
+			if err := m.store.AddScanPoint(ctx, scanID, point); err != nil {
+				return err
+			}
+			if found != nil {
+				slog.Info("found transmitter", "rf", ch, "standard", found.Standard, "services", len(found.Services))
+				if err := m.store.RecordTransmitter(ctx, *found); err != nil {
+					return err
+				}
+			}
+			m.updateScan(func(s *ScanProgress) { s.Done++ })
+			return nil
+		},
+	}
+}
+
+// updateScan changes the band scan's progress and the activity shown for it.
+func (m *Monitor) updateScan(f func(*ScanProgress)) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.scan == nil {
+		m.scan = &ScanProgress{}
+	}
+	f(m.scan)
+	m.activity = fmt.Sprintf("band scan: %d/%d channels", m.scan.Done, m.scan.Total)
+}
+
+func (m *Monitor) probe(ctx context.Context, l lease, ch int, stds []hdhr.Standard) (store.ScanPoint, *store.TransmitterUpdate, error) {
 	freq, _ := hdhr.ChannelCenterHz(ch)
 	point := store.ScanPoint{RFChannel: ch, FreqHz: freq}
-	for _, std := range []hdhr.Standard{hdhr.ATSC1, hdhr.ATSC3} {
+	for _, std := range stds {
 		if err := m.dev.Tune(l.tuner, channelString(std, freq, nil), l.key); err != nil {
 			return point, nil, err
 		}
@@ -315,32 +367,60 @@ func (m *Monitor) readIdentity(ctx context.Context, tuner int, std hdhr.Standard
 	return err
 }
 
+// surveyProgress counts finished survey work for the activity shown in the UI.
+type surveyProgress struct {
+	m                                        *Monitor
+	mu                                       sync.Mutex
+	total, sampled, signaling, signalingDone int
+}
+
+func (p *surveyProgress) update(f func()) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	f()
+	text := fmt.Sprintf("survey: %d/%d sampled", p.sampled, p.total)
+	if p.signaling > 0 {
+		text += fmt.Sprintf(", signaling %d/%d", p.signalingDone, p.signaling)
+	}
+	p.m.setActivity("%s", text)
+}
+
+// survey samples every known transmitter on all idle tuners at once, then
+// reads the signaling of each ATSC 3.0 transmitter that locked.
 func (m *Monitor) survey(ctx context.Context) {
 	txs, err := m.store.Transmitters(ctx)
 	if err != nil {
 		slog.Error("load transmitters", "err", err)
 		return
 	}
-	for i, tx := range txs {
-		if ctx.Err() != nil {
-			return
-		}
-		m.setActivity("survey: RF %d (%d/%d)", tx.RFChannel, i+1, len(txs))
-		smp, err := m.sample(ctx, tx)
-		if err != nil {
-			if ctx.Err() != nil {
-				return
-			}
-			slog.Warn("sample failed", "rf", tx.RFChannel, "err", err)
-			continue
-		}
-		if tx.Standard != hdhr.ATSC3 || !smp.Locked {
-			continue
-		}
-		m.setActivity("signaling: RF %d (%d/%d)", tx.RFChannel, i+1, len(txs))
-		if _, err := m.RefreshSignaling(ctx, tx.FreqHz, smp.PLPs); err != nil && ctx.Err() == nil {
-			slog.Warn("read signaling", "rf", tx.RFChannel, "err", err)
-		}
+	prog := &surveyProgress{m: m, total: len(txs)}
+	prog.update(func() {})
+	p := newPool()
+	for _, tx := range txs {
+		p.add(job{
+			name:  fmt.Sprintf("sample RF %d", tx.RFChannel),
+			atsc3: tx.Standard == hdhr.ATSC3,
+			run: func(ctx context.Context, tuner int) error {
+				smp, err := m.sample(ctx, tx, tuner)
+				if errors.Is(err, errTunerBusy) {
+					return err
+				}
+				prog.update(func() { prog.sampled++ })
+				if err != nil || tx.Standard != hdhr.ATSC3 || !smp.Locked {
+					return err
+				}
+				prog.update(func() { prog.signaling++ })
+				p.add(m.signalingJob(tx, smp.PLPs, prog))
+				return nil
+			},
+		})
+	}
+	if left := p.run(ctx, m.tunerCount, m.ATSC3Capable); len(left) > 0 && ctx.Err() == nil {
+		// Not a reception failure, so nothing is recorded for them.
+		slog.Info("skipped survey work: every suitable tuner busy", "jobs", len(left))
+	}
+	if ctx.Err() != nil {
+		return
 	}
 	now := time.Now()
 	m.mu.Lock()
@@ -351,15 +431,27 @@ func (m *Monitor) survey(ctx context.Context) {
 
 const readingEvery = 500 * time.Millisecond
 
-// sample measures a transmitter and records the sample. The returned sample
-// is zero when nothing was recorded.
-func (m *Monitor) sample(ctx context.Context, tx store.Transmitter) (store.Sample, error) {
-	l, err := m.acquire(tx.Standard, "survey")
-	if errors.Is(err, ErrNoTuner) {
-		// Not a reception failure, so no sample is recorded.
-		slog.Info("skipping sample: all suitable tuners busy", "rf", tx.RFChannel)
-		return store.Sample{}, nil
+func (m *Monitor) signalingJob(tx store.Transmitter, plps []hdhr.PLP, prog *surveyProgress) job {
+	return job{
+		name:  fmt.Sprintf("signaling RF %d", tx.RFChannel),
+		atsc3: true,
+		run: func(ctx context.Context, tuner int) error {
+			_, err := m.refreshSignaling(ctx, tx.FreqHz, plps, []int{tuner})
+			if errors.Is(err, ErrNoTuner) {
+				return errTunerBusy
+			}
+			prog.update(func() { prog.signalingDone++ })
+			if errors.Is(err, ErrSignalingBusy) {
+				return nil // someone refreshed it from the UI
+			}
+			return err
+		},
 	}
+}
+
+// sample measures a transmitter on tuner and records the sample.
+func (m *Monitor) sample(ctx context.Context, tx store.Transmitter, tuner int) (store.Sample, error) {
+	l, err := m.lockTuner(ctx, tuner, "survey")
 	if err != nil {
 		return store.Sample{}, err
 	}

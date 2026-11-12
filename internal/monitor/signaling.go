@@ -17,10 +17,6 @@ import (
 // stable bitrate.
 const signalingSeconds = 5
 
-// tunerReleaseWait covers the moment the device takes to free a tuner after
-// a stream ends, so back-to-back captures do not report every tuner busy.
-const tunerReleaseWait = 3 * time.Second
-
 // ErrSignalingBusy means signaling is already being read for a transmitter.
 var ErrSignalingBusy = errors.New("signaling is already being read for this transmitter")
 
@@ -45,8 +41,14 @@ func (m *Monitor) ForgetSignaling(freqHz int64) {
 // RefreshSignaling captures every decodable PLP selection of an ATSC 3.0
 // transmitter, given its PLPs from the latest sample, and keeps the result
 // as its current snapshot. With no PLPs known it captures the device's
-// default PLP.
+// default PLP. It returns ErrNoTuner, keeping the previous snapshot, when
+// no ATSC 3.0 tuner is free.
 func (m *Monitor) RefreshSignaling(ctx context.Context, freqHz int64, plps []hdhr.PLP) (atsc3.Snapshot, error) {
+	return m.refreshSignaling(ctx, freqHz, plps, m.candidates(hdhr.ATSC3))
+}
+
+// refreshSignaling is RefreshSignaling using only the given tuners.
+func (m *Monitor) refreshSignaling(ctx context.Context, freqHz int64, plps []hdhr.PLP, tuners []int) (atsc3.Snapshot, error) {
 	m.mu.Lock()
 	if m.signalingBusy[freqHz] {
 		m.mu.Unlock()
@@ -73,9 +75,12 @@ func (m *Monitor) RefreshSignaling(ctx context.Context, freqHz int64, plps []hdh
 			captures = append(captures, atsc3.GroupCapture{PLPs: group, Err: errNotDecoding})
 			continue
 		}
-		c, err := m.captureGroup(ctx, freqHz, group)
+		c, err := m.captureGroup(ctx, freqHz, group, tuners)
 		if ctx.Err() != nil {
 			return atsc3.Snapshot{}, ctx.Err()
+		}
+		if errors.Is(err, ErrNoTuner) {
+			return atsc3.Snapshot{}, err
 		}
 		if err != nil {
 			c = atsc3.GroupCapture{PLPs: group, Err: err}
@@ -108,11 +113,11 @@ func decoded(plps []hdhr.PLP, group []int) bool {
 	return !known
 }
 
-func (m *Monitor) captureGroup(ctx context.Context, freqHz int64, plps []int) (atsc3.GroupCapture, error) {
+func (m *Monitor) captureGroup(ctx context.Context, freqHz int64, plps []int, tuners []int) (atsc3.GroupCapture, error) {
 	query := url.Values{"format": {"ipv4-pcap"}, "duration": {strconv.Itoa(signalingSeconds)}}
 	deadline := time.Now().Add(tunerReleaseWait)
 	for {
-		stream, err := m.OpenStream(ctx, hdhr.ATSC3, "signaling", hdhr.CaptureResource(freqHz, plps), query)
+		stream, err := m.openStream(ctx, tuners, "signaling", hdhr.CaptureResource(freqHz, plps), query)
 		if errors.Is(err, ErrNoTuner) && time.Now().Before(deadline) {
 			if err := sleep(ctx, 500*time.Millisecond); err != nil {
 				return atsc3.GroupCapture{}, err

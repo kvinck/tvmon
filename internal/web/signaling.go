@@ -45,7 +45,7 @@ func (s *server) refreshSignaling(w http.ResponseWriter, r *http.Request) {
 	}
 	snap, err := s.mon.RefreshSignaling(r.Context(), freq, plps)
 	switch {
-	case errors.Is(err, monitor.ErrSignalingBusy):
+	case errors.Is(err, monitor.ErrSignalingBusy), errors.Is(err, monitor.ErrNoTuner):
 		writeError(w, http.StatusConflict, err)
 	case err != nil:
 		writeError(w, http.StatusBadGateway, err)

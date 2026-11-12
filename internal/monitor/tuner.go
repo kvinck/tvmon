@@ -59,6 +59,35 @@ func (m *Monitor) acquire(std hdhr.Standard, holder string) (lease, error) {
 	return lease{}, ErrNoTuner
 }
 
+// tunerReleaseWait covers the moment the device takes to free a tuner after
+// a stream ends, so back-to-back jobs on one tuner do not find it busy.
+const tunerReleaseWait = 3 * time.Second
+
+// lockTuner locks a specific tuner for holder, waiting up to
+// tunerReleaseWait for it to become idle, and returns errTunerBusy if it
+// stays in use.
+func (m *Monitor) lockTuner(ctx context.Context, t int, holder string) (lease, error) {
+	deadline := time.Now().Add(tunerReleaseWait)
+	for {
+		if m.claim(t, holder) {
+			l, ok, err := m.lockIdle(t)
+			if ok {
+				return l, nil
+			}
+			m.setHolder(t, "")
+			if err != nil {
+				return lease{}, err
+			}
+		}
+		if time.Now().After(deadline) {
+			return lease{}, errTunerBusy
+		}
+		if err := sleep(ctx, 500*time.Millisecond); err != nil {
+			return lease{}, err
+		}
+	}
+}
+
 // lockIdle locks tuner if it is idle, reporting false when it is in use.
 func (m *Monitor) lockIdle(t int) (lease, bool, error) {
 	st, err := m.dev.TunerStatus(t)

@@ -37,7 +37,12 @@ func (s *TunerStream) Close() error {
 // OpenStream streams resource (see hdhr.Device.OpenStream) from the first
 // idle tuner able to receive std. The caller must Close the stream.
 func (m *Monitor) OpenStream(ctx context.Context, std hdhr.Standard, holder, resource string, query url.Values) (*TunerStream, error) {
-	for _, t := range m.candidates(std) {
+	return m.openStream(ctx, m.candidates(std), holder, resource, query)
+}
+
+// openStream streams resource from the first idle tuner of tuners.
+func (m *Monitor) openStream(ctx context.Context, tuners []int, holder, resource string, query url.Values) (*TunerStream, error) {
+	for _, t := range tuners {
 		if !m.claim(t, holder) {
 			continue
 		}

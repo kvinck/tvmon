@@ -46,7 +46,7 @@ export const useScan = () => useQuery({ queryKey: ["scan"], queryFn: fetchScan }
 export const useAim = () => useQuery({ queryKey: ["aim"], queryFn: fetchAim, refetchInterval: 1000 });
 
 function scanKey(status: MonitorStatus | undefined): string {
-  return status?.scan ? `${status.scan.rfChannel}/${status.scan.done}` : "";
+  return status?.scan ? String(status.scan.done) : "";
 }
 
 /**

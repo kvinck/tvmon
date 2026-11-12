@@ -73,9 +73,10 @@ export default function ScanPage() {
         {progress && (
           <Stack gap={6} mt="md">
             <Text size="sm" c="dimmed">
-              Scanning RF {progress.rfChannel} ({progress.done + 1} of {progress.total})…
+              {progress.done} of {progress.total} channels done
+              {progress.probing.length > 0 && ` · probing RF ${progress.probing.join(", ")}`}…
             </Text>
-            <Progress value={((progress.done + 1) / progress.total) * 100} animated aria-label="Scan progress" />
+            <Progress value={(progress.done / progress.total) * 100} animated aria-label="Scan progress" />
           </Stack>
         )}
         {(request.error ?? scan.error) && (
@@ -90,7 +91,7 @@ export default function ScanPage() {
             <Title order={4} mb="xs">
               Signal power by RF channel
             </Title>
-            <BandChart points={points} scanning={progress?.rfChannel ?? null} />
+            <BandChart points={points} scanning={progress?.probing ?? []} />
           </Paper>
           <Paper withBorder>
             <LockedChannels points={points.filter((p) => p.standard !== null)} />

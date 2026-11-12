@@ -8,8 +8,8 @@ import { mhz } from "@/utils/format";
 
 interface BandChartProps {
   points: ScanPoint[];
-  /** RF channel being probed right now, marked while a scan runs. */
-  scanning: number | null;
+  /** RF channels being probed right now, marked while a scan runs. */
+  scanning: number[];
 }
 
 /** Signal power for every RF channel, colored by the standard that locked. */
@@ -34,9 +34,7 @@ export default function BandChart({ points, scanning }: BandChartProps) {
       yAxisProps={{ tickFormatter: (v: number) => `${v + SIGNAL_FLOOR_DBM}`, width: 48 }}
       xAxisProps={{ interval: 0, tick: { fontSize: 11, fill: "var(--mantine-color-dimmed)" } }}
       barProps={{ radius: [4, 4, 0, 0], isAnimationActive: false }}
-      referenceLines={
-        scanning === null ? [] : [{ x: scanning, label: "Scanning", color: "var(--mantine-color-dimmed)" }]
-      }
+      referenceLines={scanning.map((rf) => ({ x: rf, color: "var(--mantine-color-dimmed)" }))}
       tooltipProps={{
         content: ({ label }) => {
           const point = typeof label === "number" ? byRF.get(label)?.point : undefined;

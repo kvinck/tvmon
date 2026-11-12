@@ -49,9 +49,11 @@ dependencies. History is kept in a local SQLite file.
 ## Sharing tuners with a DVR
 
 tvmon only uses a tuner that is idle, and it holds the tuner's lockkey while
-measuring. Background work uses one tuner at a time; an aim session uses one
-more until stopped. If every suitable tuner is busy, the transmitter is
-skipped for that survey rather than recorded as a failure. Watching a channel
+measuring. Band scans and surveys spread their work across every idle tuner
+at once, so while one runs, other clients may find no tuner free; an aim
+session uses one more until stopped. If every suitable tuner is busy, the
+transmitter is skipped for that survey rather than recorded as a failure.
+Watching a channel
 uses one more tuner until the player is stopped or no browser has fetched it
 for 30 seconds. ATSC 3.0 can only
 be received on tuners 0 and 1 of the FLEX 4K (`-atsc3-tuners`).
