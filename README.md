@@ -34,6 +34,8 @@ dependencies. History is kept in a local SQLite file.
   signaling: the service list with delivery protocol and DRM, hidden and
   broadband-only flags, system time, signing certificates and their expiry,
   and datacasts, along with the bitrate each service and datacast uses.
+- **Signal map**: a diagram of how each ATSC 3.0 RF channel carries its PLP
+  selections and how each selection carries services and datacasts.
 - **Aim**: dedicates one tuner to a transmitter and reads it every second for
   antenna alignment.
 - **Tuners and lineup**: live state of every tuner, including which client is

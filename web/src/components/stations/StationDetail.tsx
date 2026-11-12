@@ -17,6 +17,7 @@ import { PLPLockBadge, StandardBadge } from "@/components/Badges";
 import HistoryChart from "@/components/HistoryChart";
 import CaptureCard from "@/components/stations/CaptureCard";
 import SignalingCard from "@/components/stations/SignalingCard";
+import SignalMap from "@/components/stations/SignalMap";
 import StatTile from "@/components/StatTile";
 import { useForgetStation, useSignaling, useStartAim, useStationSamples } from "@/hooks/api/useTvmon";
 import { STANDARD_COLOR } from "@/theme";
@@ -306,6 +307,8 @@ export default function StationDetail({ station }: { station: Station }) {
       </SimpleGrid>
 
       {station.standard === "atsc3" && sum && <PLPCard station={station} summary={sum} />}
+
+      {atsc3 && <SignalMap station={station} snapshot={signaling} />}
 
       {atsc3 && <SignalingCard freqHz={station.freqHz} snapshot={signaling} />}
 

@@ -18,3 +18,8 @@
 body {
   font-variant-numeric: tabular-nums;
 }
+
+/* The signal map sits on a card, so it takes the card's surface. */
+.react-flow {
+  --xy-background-color: transparent;
+}
