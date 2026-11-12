@@ -1,12 +1,17 @@
-import { createTheme } from "@mantine/core";
+import { createTheme, mergeThemeOverrides } from "@mantine/core";
+import { shadcnTheme } from "@/shadcn/theme";
+
+export { shadcnCssVariableResolver as cssVariablesResolver } from "@/shadcn/cssVariableResolver";
 
 export const COLOR_SCHEME_STORAGE_KEY = "tvmon-color-scheme";
 
-export const theme = createTheme({
-  primaryColor: "blue",
-  defaultRadius: "md",
-  fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
-});
+// Geist is bundled by @fontsource-variable/geist under this family name.
+const FONT = '"Geist Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+
+export const theme = mergeThemeOverrides(
+  shadcnTheme,
+  createTheme({ fontFamily: FONT, headings: { fontFamily: FONT } }),
+);
 
 /**
  * Data colors. Standards are categorical identities and health uses the
