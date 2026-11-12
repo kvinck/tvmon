@@ -72,6 +72,33 @@ CREATE TABLE IF NOT EXISTS scan_points (
 	snr_db     REAL    NOT NULL,
 	PRIMARY KEY (scan_id, rf_channel)
 );
+CREATE TABLE IF NOT EXISTS fcc_sites (
+	facility_id INTEGER NOT NULL,
+	callsign    TEXT    NOT NULL,
+	service     TEXT    NOT NULL,
+	rf_channel  INTEGER NOT NULL,
+	city        TEXT    NOT NULL,
+	state       TEXT    NOT NULL,
+	tsid        INTEGER,
+	atsc3       INTEGER NOT NULL,
+	lat         REAL    NOT NULL,
+	lon         REAL    NOT NULL,
+	erp_kw      REAL,
+	haat_m      REAL
+);
+CREATE INDEX IF NOT EXISTS fcc_sites_rf ON fcc_sites (rf_channel);
+-- The LMS export fcc_sites came from; at most one row.
+CREATE TABLE IF NOT EXISTS fcc_export (
+	id         INTEGER PRIMARY KEY CHECK (id = 1),
+	dated      INTEGER NOT NULL,
+	downloaded INTEGER NOT NULL
+);
+-- Where the antenna is; at most one row.
+CREATE TABLE IF NOT EXISTS receiver (
+	id  INTEGER PRIMARY KEY CHECK (id = 1),
+	lat REAL NOT NULL,
+	lon REAL NOT NULL
+);
 `
 
 type Store struct{ db *sql.DB }

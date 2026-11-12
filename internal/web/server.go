@@ -11,6 +11,7 @@ import (
 	"path"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"tvmon/internal/analysis"
@@ -30,6 +31,8 @@ type server struct {
 	store *store.Store
 	mon   *monitor.Monitor
 	watch *watch.Manager
+	// fccMu allows one FCC download at a time.
+	fccMu sync.Mutex
 }
 
 func Handler(dev *hdhr.Device, st *store.Store, mon *monitor.Monitor, wm *watch.Manager) http.Handler {
@@ -55,6 +58,9 @@ func Handler(dev *hdhr.Device, st *store.Store, mon *monitor.Monitor, wm *watch.
 	mux.HandleFunc("POST /api/watch", s.startWatch)
 	mux.HandleFunc("DELETE /api/watch", s.stopWatch)
 	mux.HandleFunc("GET /api/watch/hls/{file}", s.watchFile)
+	mux.HandleFunc("GET /api/map", s.geoMap)
+	mux.HandleFunc("PUT /api/receiver", s.setReceiver)
+	mux.HandleFunc("POST /api/fcc", s.downloadFCC)
 
 	app, err := fs.Sub(distFS, "dist/app")
 	if err != nil {
