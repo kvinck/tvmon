@@ -32,3 +32,9 @@ export function vchannelKey(vchannel: string): number {
   const [major = "0", minor = "0"] = vchannel.split(".");
   return Number(major) * 1000 + Number(minor);
 }
+
+/** A bitrate in Mb/s, or kb/s below 1 Mb/s so signaling-sized flows stay readable. */
+export function bitrate(bps: number): string {
+  if (bps >= 1e6) return `${(bps / 1e6).toFixed(2)} Mb/s`;
+  return `${(bps / 1e3).toFixed(0)} kb/s`;
+}

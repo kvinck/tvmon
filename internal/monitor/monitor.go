@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"tvmon/internal/atsc3"
 	"tvmon/internal/hdhr"
 	"tvmon/internal/store"
 )
@@ -41,24 +42,29 @@ type Monitor struct {
 	nextSurvey *time.Time
 	holders    map[int]string
 	aim        *aimSession
+	// signaling holds each ATSC 3.0 transmitter's latest snapshot.
+	signaling     map[int64]atsc3.Snapshot
+	signalingBusy map[int64]bool
 }
 
 func New(dev *hdhr.Device, st *store.Store, cfg Config) *Monitor {
-	atsc3 := map[int]bool{}
+	atsc3Tuners := map[int]bool{}
 	for _, t := range cfg.ATSC3Tuners {
-		atsc3[t] = true
+		atsc3Tuners[t] = true
 	}
 	return &Monitor{
-		dev:         dev,
-		store:       st,
-		tunerCount:  cfg.TunerCount,
-		atsc3Tuners: atsc3,
-		interval:    cfg.Interval,
-		dwell:       cfg.Dwell,
-		scanReq:     make(chan struct{}, 1),
-		surveyReq:   make(chan struct{}, 1),
-		activity:    "idle",
-		holders:     map[int]string{},
+		dev:           dev,
+		store:         st,
+		tunerCount:    cfg.TunerCount,
+		atsc3Tuners:   atsc3Tuners,
+		interval:      cfg.Interval,
+		dwell:         cfg.Dwell,
+		scanReq:       make(chan struct{}, 1),
+		surveyReq:     make(chan struct{}, 1),
+		activity:      "idle",
+		holders:       map[int]string{},
+		signaling:     map[int64]atsc3.Snapshot{},
+		signalingBusy: map[int64]bool{},
 	}
 }
 
@@ -320,11 +326,20 @@ func (m *Monitor) survey(ctx context.Context) {
 			return
 		}
 		m.setActivity("survey: RF %d (%d/%d)", tx.RFChannel, i+1, len(txs))
-		if err := m.sample(ctx, tx); err != nil {
+		smp, err := m.sample(ctx, tx)
+		if err != nil {
 			if ctx.Err() != nil {
 				return
 			}
 			slog.Warn("sample failed", "rf", tx.RFChannel, "err", err)
+			continue
+		}
+		if tx.Standard != hdhr.ATSC3 || !smp.Locked {
+			continue
+		}
+		m.setActivity("signaling: RF %d (%d/%d)", tx.RFChannel, i+1, len(txs))
+		if _, err := m.RefreshSignaling(ctx, tx.FreqHz, smp.PLPs); err != nil && ctx.Err() == nil {
+			slog.Warn("read signaling", "rf", tx.RFChannel, "err", err)
 		}
 	}
 	now := time.Now()
@@ -336,21 +351,23 @@ func (m *Monitor) survey(ctx context.Context) {
 
 const readingEvery = 500 * time.Millisecond
 
-func (m *Monitor) sample(ctx context.Context, tx store.Transmitter) error {
+// sample measures a transmitter and records the sample. The returned sample
+// is zero when nothing was recorded.
+func (m *Monitor) sample(ctx context.Context, tx store.Transmitter) (store.Sample, error) {
 	l, err := m.acquire(tx.Standard, "survey")
 	if errors.Is(err, ErrNoTuner) {
 		// Not a reception failure, so no sample is recorded.
 		slog.Info("skipping sample: all suitable tuners busy", "rf", tx.RFChannel)
-		return nil
+		return store.Sample{}, nil
 	}
 	if err != nil {
-		return err
+		return store.Sample{}, err
 	}
 	defer m.release(l)
 
 	start := time.Now()
 	if _, err := m.tune(ctx, l, tx.Standard, tx.FreqHz); err != nil {
-		return err
+		return store.Sample{}, err
 	}
 
 	smp := store.Sample{FreqHz: tx.FreqHz, Time: start, Tuner: l.tuner, Locked: true, SEQMinPct: 100}
@@ -358,12 +375,12 @@ func (m *Monitor) sample(ctx context.Context, tx store.Transmitter) error {
 	for i := range n {
 		if i > 0 {
 			if err := sleep(ctx, readingEvery); err != nil {
-				return err
+				return store.Sample{}, err
 			}
 		}
 		st, err := m.dev.TunerStatus(l.tuner)
 		if err != nil {
-			return err
+			return store.Sample{}, err
 		}
 		// A lock dropped at any point in the dwell counts as no lock.
 		smp.Locked = smp.Locked && st.Locked()
@@ -378,32 +395,32 @@ func (m *Monitor) sample(ctx context.Context, tx store.Transmitter) error {
 
 	dbg, err := m.dev.TunerDebug(l.tuner)
 	if err != nil {
-		return err
+		return store.Sample{}, err
 	}
 	smp.DemodBPS = dbg.DemodBPS
 
 	if smp.Locked {
 		upd := store.TransmitterUpdate{FreqHz: tx.FreqHz, Standard: tx.Standard, Seen: start}
 		if err := m.readIdentity(ctx, l.tuner, tx.Standard, &upd, 0); err != nil {
-			return err
+			return store.Sample{}, err
 		}
 		if err := m.store.RecordTransmitter(ctx, upd); err != nil {
-			return err
+			return store.Sample{}, err
 		}
 	}
 
 	if tx.Standard == hdhr.ATSC3 {
 		info, err := m.dev.PLPInfo(l.tuner)
 		if err != nil {
-			return err
+			return store.Sample{}, err
 		}
 		smp.PLPs = info.PLPs
 		if smp.Locked && len(info.PLPs) > 0 {
 			smp.PLPs, smp.DemodBPS, err = m.measurePLPs(ctx, l, tx.FreqHz, info.PLPs)
 			if err != nil {
-				return err
+				return store.Sample{}, err
 			}
 		}
 	}
-	return m.store.AddSample(ctx, smp)
+	return smp, m.store.AddSample(ctx, smp)
 }

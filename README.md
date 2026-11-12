@@ -29,6 +29,11 @@ dependencies. History is kept in a local SQLite file.
   subframes).
 - **Packet capture** (DEV firmware): downloads an ALP or IPv4 packet capture
   of an ATSC 3.0 PLP selection for Wireshark.
+- **Broadcast signaling** (DEV firmware): each survey captures a few seconds
+  of every decodable ATSC 3.0 PLP selection and decodes its low level
+  signaling: the service list with delivery protocol and DRM, hidden and
+  broadband-only flags, system time, signing certificates and their expiry,
+  and datacasts, along with the bitrate each service and datacast uses.
 - **Aim**: dedicates one tuner to a transmitter and reads it every second for
   antenna alignment.
 - **Tuners and lineup**: live state of every tuner, including which client is

@@ -214,3 +214,77 @@ export interface AimState {
   started: string;
   readings: AimReading[];
 }
+
+export type FlowOwner = "signaling" | "service" | "datacast" | "unknown";
+
+/** A service from the station's ATSC 3.0 Service List Table. */
+export interface SignalingService {
+  id: number;
+  major: number;
+  minor: number;
+  shortName: string;
+  category: string;
+  /** Has encrypted (DRM) components. */
+  protected: boolean;
+  hidden: boolean;
+  broadbandRequired: boolean;
+  globalId: string;
+  /** "ROUTE", "MMT", or "" for a service with no broadcast signaling. */
+  protocol: string;
+  /** Where its signaling is broadcast, as "ip:port". */
+  sls: string | null;
+  bps: number;
+  /** Indexes into Signaling.groups where its traffic was seen. */
+  groups: number[];
+}
+
+export interface SignalingGroup {
+  plps: number[];
+  seconds: number;
+  bps: number;
+  /** Why the capture failed, or "". */
+  error: string;
+}
+
+export interface SignalingFlow {
+  address: string;
+  group: number;
+  bps: number;
+  owner: FlowOwner;
+  serviceId: number | null;
+  name: string;
+}
+
+export interface SigningCertificate {
+  subject: string;
+  organization: string;
+  issuer: string;
+  notBefore: string;
+  notAfter: string;
+}
+
+export interface Datacast {
+  name: string;
+  address: string;
+  bps: number;
+}
+
+export interface LLSTableInfo {
+  name: string;
+  version: number;
+  signed: boolean;
+}
+
+/** A station's ATSC 3.0 low level signaling and traffic, from one capture per PLP selection. */
+export interface Signaling {
+  captured: string;
+  groups: SignalingGroup[];
+  bsid: number | null;
+  services: SignalingService[];
+  systemTime: { leapSeconds: number; localOffset: string } | null;
+  certificates: SigningCertificate[];
+  datacasts: Datacast[];
+  flows: SignalingFlow[];
+  tables: LLSTableInfo[];
+  errors: string[];
+}

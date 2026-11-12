@@ -7,6 +7,7 @@ import {
   MonitorStatus,
   SamplesResponse,
   Scan,
+  Signaling,
   Station,
   Tuner,
 } from "@/types/api";
@@ -38,6 +39,18 @@ export const fetchAim = () => get<AimState | null>("/aim", "Failed to load aim s
 
 export const fetchSamples = (freqHz: number, hours: number) =>
   get<SamplesResponse>(`/stations/${freqHz}/samples?hours=${hours}`, "Failed to load samples");
+
+export const fetchSignaling = (freqHz: number) =>
+  get<Signaling | null>(`/stations/${freqHz}/signaling`, "Failed to load signaling");
+
+export async function refreshSignaling(freqHz: number): Promise<Signaling> {
+  try {
+    const { data } = await apiClient.post<Signaling>(`/stations/${freqHz}/signaling`);
+    return data;
+  } catch (error) {
+    throw new Error(getApiErrorMessage(error, "Failed to read signaling"));
+  }
+}
 
 export const requestScan = () => send("post", "/scan", "Failed to start band scan");
 export const requestSurvey = () => send("post", "/survey", "Failed to start survey");

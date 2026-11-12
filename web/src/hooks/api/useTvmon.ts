@@ -7,10 +7,12 @@ import {
   fetchLineup,
   fetchSamples,
   fetchScan,
+  fetchSignaling,
   fetchStations,
   fetchStatus,
   fetchTuners,
   forgetStation,
+  refreshSignaling,
   requestScan,
   requestSurvey,
   startAim,
@@ -115,3 +117,19 @@ export function useForgetStation() {
 }
 
 export const useCapture = () => useMutation({ mutationFn: downloadCapture });
+
+export const useSignaling = (freqHz: number, enabled: boolean) =>
+  useQuery({
+    queryKey: ["stations", freqHz, "signaling"],
+    queryFn: () => fetchSignaling(freqHz),
+    enabled,
+    refetchInterval: 60_000,
+  });
+
+export function useRefreshSignaling(freqHz: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => refreshSignaling(freqHz),
+    onSuccess: (snapshot) => queryClient.setQueryData(["stations", freqHz, "signaling"], snapshot),
+  });
+}
