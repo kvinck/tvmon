@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import {
   downloadCapture,
+  downloadFCC,
   fetchAim,
   fetchDevice,
   fetchLineup,
@@ -10,12 +11,14 @@ import {
   fetchSignaling,
   fetchStations,
   fetchStatus,
+  fetchTransmitterMap,
   fetchTuners,
   fetchWatch,
   forgetStation,
   refreshSignaling,
   requestScan,
   requestSurvey,
+  setReceiver,
   startAim,
   startWatch,
   stopAim,
@@ -158,5 +161,24 @@ export function useStopWatch() {
   return useMutation({
     mutationFn: stopWatch,
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["watch"] }),
+  });
+}
+
+export const useTransmitterMap = () =>
+  useQuery({ queryKey: ["map"], queryFn: fetchTransmitterMap, refetchInterval: 60_000 });
+
+export function useSetReceiver() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: setReceiver,
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["map"] }),
+  });
+}
+
+export function useDownloadFCC() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: downloadFCC,
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["map"] }),
   });
 }

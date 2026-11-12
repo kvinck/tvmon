@@ -23,3 +23,85 @@ body {
 .react-flow {
   --xy-background-color: transparent;
 }
+
+/* Leaflet's panes use z-indexes up to 1000; isolating the map keeps them
+   below the app header and Mantine's popovers. */
+.tv-map {
+  height: 100%;
+  isolation: isolate;
+}
+
+.tv-map .leaflet-container {
+  font-family: inherit;
+  background: var(--mantine-color-body);
+}
+
+.tv-picking .leaflet-container {
+  cursor: crosshair;
+}
+
+/* OpenStreetMap only publishes light tiles. Inverting them and rotating the
+   hue back keeps water blue and parks green on a dark map. */
+[data-mantine-color-scheme="dark"] .tv-map .leaflet-tile-pane {
+  filter: invert(1) hue-rotate(180deg) brightness(0.9) contrast(0.9);
+}
+
+[data-mantine-color-scheme="dark"] .tv-map .leaflet-control-attribution,
+[data-mantine-color-scheme="dark"] .tv-map .leaflet-bar a {
+  background: var(--mantine-color-dark-6);
+  color: var(--mantine-color-text);
+}
+
+.tv-map .leaflet-popup-content-wrapper,
+.tv-map .leaflet-popup-tip {
+  background: var(--mantine-color-body);
+  color: var(--mantine-color-text);
+}
+
+/* Leaflet spaces paragraphs and colors links for plain HTML popups; these
+   popups hold Mantine components that bring their own. */
+.tv-map .leaflet-popup-content p {
+  margin: 0;
+}
+
+.tv-map .leaflet-popup-content a,
+.tv-map .leaflet-control-attribution a {
+  color: var(--mantine-color-anchor);
+}
+
+/* Marker content is centered on its point; see markerIcon in StreetMap. */
+.tv-marker > span {
+  position: absolute;
+  transform: translate(-50%, -50%);
+}
+
+.tv-tower {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px 2px 3px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: 999px;
+  background: var(--mantine-color-body);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.25);
+  color: var(--mantine-color-text);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.tv-receiver {
+  display: flex;
+  padding: 5px;
+  border: 2px solid var(--mantine-color-body);
+  border-radius: 999px;
+  background: var(--mantine-primary-color-filled);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.35);
+  color: var(--mantine-primary-color-contrast);
+}
+
+.tv-ray {
+  stroke: var(--mantine-color-dimmed);
+  stroke-dasharray: 4 4;
+}

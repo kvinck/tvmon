@@ -23,6 +23,7 @@ export const TABS = [
   { path: "stations", label: "Stations" },
   { path: "scan", label: "Band scan" },
   { path: "aim", label: "Aim antenna" },
+  { path: "map", label: "Map" },
   { path: "lineup", label: "Lineup" },
   { path: "watch", label: "Watch" },
 ] as const;

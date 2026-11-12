@@ -3,12 +3,15 @@ import {
   AimState,
   CaptureRequest,
   Device,
+  FCCExport,
+  GeoPoint,
   LineupEntry,
   MonitorStatus,
   SamplesResponse,
   Scan,
   Signaling,
   Station,
+  TransmitterMap,
   Tuner,
   WatchState,
 } from "@/types/api";
@@ -22,7 +25,7 @@ async function get<T>(path: string, fallback: string): Promise<T> {
   }
 }
 
-async function send(method: "post" | "delete", path: string, fallback: string, body?: unknown): Promise<void> {
+async function send(method: "post" | "put" | "delete", path: string, fallback: string, body?: unknown): Promise<void> {
   try {
     await apiClient.request({ method, url: path, data: body });
   } catch (error) {
@@ -92,5 +95,19 @@ export async function downloadCapture({ freqHz, format, seconds, plps }: Capture
     return { blob: response.data, filename };
   } catch (error) {
     throw new Error(await getBlobErrorMessage(error, "Capture failed"));
+  }
+}
+
+export const fetchTransmitterMap = () => get<TransmitterMap>("/map", "Failed to load the transmitter map");
+
+export const setReceiver = (point: GeoPoint) => send("put", "/receiver", "Failed to save your location", point);
+
+/** Downloads the FCC's latest LMS export; takes several seconds to a few minutes. */
+export async function downloadFCC(): Promise<FCCExport> {
+  try {
+    const { data } = await apiClient.post<FCCExport>("/fcc");
+    return data;
+  } catch (error) {
+    throw new Error(getApiErrorMessage(error, "Failed to download FCC data"));
   }
 }

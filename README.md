@@ -38,6 +38,15 @@ dependencies. History is kept in a local SQLite file.
   selections and how each selection carries services and datacasts.
 - **Aim**: dedicates one tuner to a transmitter and reads it every second for
   antenna alignment.
+- **Transmitter map**: places each transmitter at its licensed site from the
+  FCC's public LMS database, on an OpenStreetMap street map and on a bearing
+  and distance plot around your antenna, with each station's health, signal,
+  power and antenna height. The tvmon host downloads the FCC data (about
+  66 MB) from fcc.gov when asked on the Map tab, and the browser loads map
+  tiles from openstreetmap.org. Set your antenna's location by clicking the
+  map. Matching uses the RF channel and the ATSC 1.0 TSID; when those leave
+  several candidates the nearest wins, preferring ATSC 3.0 licensees for 3.0
+  transmitters since BSIDs are not registered with the FCC.
 - **Tuners and lineup**: live state of every tuner, including which client is
   using it, and the device lineup cross-referenced to RF channels.
 - **Watch**: plays any channel of a scanned transmitter in the browser as a

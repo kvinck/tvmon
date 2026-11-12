@@ -10,6 +10,9 @@ export const HEALTH_META = {
   failed: { label: "Failed", Icon: IconCircleXFilled },
 } as const;
 
+/** Orders health from worst to best. */
+export const HEALTH_RANK: Record<Health, number> = { failed: 0, degraded: 1, good: 2 };
+
 /** Decode health as a status icon plus its label, never color alone. */
 export function HealthBadge({ health, label }: { health: Health; label?: string }) {
   const { Icon, label: text } = HEALTH_META[health];

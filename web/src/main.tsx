@@ -7,6 +7,7 @@ import { COLOR_SCHEME_STORAGE_KEY, cssVariablesResolver, theme } from "./theme";
 import "@mantine/core/styles.css";
 import "@mantine/charts/styles.css";
 import "@xyflow/react/dist/style.css";
+import "leaflet/dist/leaflet.css";
 import "@fontsource-variable/geist";
 import "./shadcn/styles.css";
 import "./style.css";

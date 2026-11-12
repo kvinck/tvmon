@@ -311,3 +311,49 @@ export interface WatchState {
   /** Why the last session ended on its own, or "". */
   error: string;
 }
+
+export interface GeoPoint {
+  lat: number;
+  lon: number;
+}
+
+/** LMS service codes: full power, Class A, low power and translator. */
+export type FCCService = "DTV" | "DCA" | "LPD" | "LPT";
+
+/** One licensed transmitting antenna of an FCC facility, placed relative to the receiver. */
+export interface FCCSite {
+  facilityId: number;
+  callsign: string;
+  service: FCCService;
+  rfChannel: number;
+  city: string;
+  state: string;
+  tsid: number | null;
+  atsc3: boolean;
+  point: GeoPoint;
+  erpKw: number | null;
+  haatM: number | null;
+  /** Null until the receiver's location is set. */
+  distanceKm: number | null;
+  bearingDeg: number | null;
+}
+
+export interface FCCExport {
+  /** The LMS export's publication date. */
+  dated: string;
+  downloaded: string;
+  sites: number;
+}
+
+export interface MapTransmitter {
+  freqHz: number;
+  /** The matched facility's sites; empty when nothing matched. */
+  sites: FCCSite[];
+}
+
+export interface TransmitterMap {
+  receiver: GeoPoint | null;
+  /** Null until FCC data has been downloaded. */
+  fcc: FCCExport | null;
+  transmitters: MapTransmitter[];
+}

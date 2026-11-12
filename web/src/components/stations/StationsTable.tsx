@@ -1,13 +1,11 @@
 import { Badge, Group, Text } from "@mantine/core";
 import { createColumnHelper, getCoreRowModel, getSortedRowModel, useReactTable } from "@tanstack/react-table";
-import { HealthBadge, StandardBadge } from "@/components/Badges";
+import { HEALTH_RANK, HealthBadge, StandardBadge } from "@/components/Badges";
 import DataTable from "@/components/DataTable";
 import { DecodeBar, Meter } from "@/components/Meters";
 import { usePersistedSorting } from "@/hooks/usePersistedSorting";
-import { Health, Station } from "@/types/api";
+import { Station } from "@/types/api";
 import { ago, hexId, mhz, num, rate, vchannelKey } from "@/utils/format";
-
-const HEALTH_RANK: Record<Health, number> = { failed: 0, degraded: 1, good: 2 };
 
 const col = createColumnHelper<Station>();
 
