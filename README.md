@@ -1,0 +1,85 @@
+# tvmon
+
+A web dashboard that monitors and analyzes the ATSC 1.0 and ATSC 3.0
+broadcasts received by an HDHomeRun tuner (built against an HDHomeRun FLEX 4K).
+
+It talks to the tuner directly over the HDHomeRun control protocol (TCP 65001)
+and its HTTP API, so the host needs no libhdhomerun or other runtime
+dependencies. History is kept in a local SQLite file.
+
+## What it does
+
+- **Band scan**: probes every US broadcast RF channel (2–36) for an ATSC 1.0
+  (8VSB) lock, then an ATSC 3.0 lock, recording signal power and SNR per
+  channel. Locked channels become monitored transmitters along with their
+  TSID/BSID and their service table (virtual channel, name, DRM flag). A scan
+  runs automatically on first start and on demand.
+- **Survey**: every interval (default 15 minutes), each known transmitter is
+  tuned for a few seconds and its signal power, SNR, symbol error quality,
+  demodulated payload rate and, for ATSC 3.0, each PLP's decode status are
+  stored.
+- **Health**: a sample is _good_ when everything decodes cleanly, _degraded_
+  with symbol errors or when only some ATSC 3.0 PLPs decode, and _failed_ with
+  no lock or no decodable PLP. ATSC 3.0 can report physical-layer lock while no
+  PLP decodes, so PLP status decides 3.0 health.
+- **Analysis per transmitter**: SNR and signal history with decode health,
+  24-hour clean-decode rate, PLP modulation and coding with the SNR range in
+  which each PLP has been observed to fail and to decode, and the decoded
+  ATSC 3.0 L1-Basic signaling (FFT size, guard interval, pilot pattern,
+  subframes).
+- **Aim**: dedicates one tuner to a transmitter and reads it every second for
+  antenna alignment.
+- **Tuners and lineup**: live state of every tuner, including which client is
+  using it, and the device lineup cross-referenced to RF channels.
+
+## Sharing tuners with a DVR
+
+tvmon only uses a tuner that is idle, and it holds the tuner's lockkey while
+measuring. Background work uses one tuner at a time; an aim session uses one
+more until stopped. If every suitable tuner is busy, the transmitter is
+skipped for that survey rather than recorded as a failure. ATSC 3.0 can only
+be received on tuners 0 and 1 of the FLEX 4K (`-atsc3-tuners`).
+
+Locks are released on a normal stop (SIGINT/SIGTERM). If the process is
+killed outright, the device keeps the tuner locked; on the next start tvmon
+releases any tuner locked by its own IP address. Because the device records
+only the owner's IP, run tvmon on a host (such as a dedicated LXC) where no
+other program locks HDHomeRun tuners.
+
+## Build
+
+Requires Go 1.27+.
+
+```sh
+make test
+make linux-amd64   # dist/tvmon-linux-amd64 (static, CGO disabled)
+make linux-arm64   # for ARM hosts
+```
+
+## Install in a Debian LXC (Proxmox)
+
+The container needs network access to the HDHomeRun (a bridged interface on
+the same LAN). Copy the binary and deploy files into the container, then:
+
+```sh
+install -m 0755 tvmon-linux-amd64 /usr/local/bin/tvmon
+useradd --system --no-create-home --shell /usr/sbin/nologin tvmon
+install -m 0644 deploy/tvmon.default /etc/default/tvmon   # edit TVMON_DEVICE
+install -m 0644 deploy/tvmon.service /etc/systemd/system/tvmon.service
+systemctl daemon-reload
+systemctl enable --now tvmon
+journalctl -u tvmon -f
+```
+
+Then browse to `http://<container-ip>:8080`.
+
+## Flags
+
+| Flag            | Default    | Meaning                                      |
+| --------------- | ---------- | -------------------------------------------- |
+| `-device`       | (required) | HDHomeRun IP address or hostname             |
+| `-listen`       | `:8080`    | HTTP listen address                          |
+| `-db`           | `tvmon.db` | SQLite database path                         |
+| `-interval`     | `15m`      | Pause between surveys of all transmitters    |
+| `-dwell`        | `5s`       | Measurement time per transmitter in a survey |
+| `-atsc3-tuners` | `0,1`      | Tuner indexes that support ATSC 3.0          |

@@ -1,0 +1,4 @@
+# Installed as /etc/default/tvmon
+TVMON_DEVICE=10.0.0.103
+TVMON_LISTEN=:8080
+TVMON_INTERVAL=15m

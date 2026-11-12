@@ -1,0 +1,21 @@
+[Unit]
+Description=TV Monitor (HDHomeRun ATSC reception monitor)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=tvmon
+Group=tvmon
+StateDirectory=tvmon
+EnvironmentFile=/etc/default/tvmon
+ExecStart=/usr/local/bin/tvmon -device ${TVMON_DEVICE} -listen ${TVMON_LISTEN} -db /var/lib/tvmon/tvmon.db -interval ${TVMON_INTERVAL}
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target
