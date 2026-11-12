@@ -1,5 +1,6 @@
-import { Alert, Paper, Text } from "@mantine/core";
+import { Alert, Button, Paper, Text } from "@mantine/core";
 import { createColumnHelper, getCoreRowModel, getSortedRowModel, useReactTable } from "@tanstack/react-table";
+import { Link } from "react-router-dom";
 import { StandardBadge } from "@/components/Badges";
 import DataTable from "@/components/DataTable";
 import { useLineup } from "@/hooks/api/useTvmon";
@@ -54,6 +55,20 @@ const columns = [
         <span>
           <StandardBadge standard={e.standard} /> RF {e.rfChannel} · {mhz(e.freqHz)}
         </span>
+      );
+    },
+  }),
+  col.display({
+    id: "watch",
+    header: "",
+    cell: ({ row }) => {
+      const e = row.original;
+      // The server can only tune channels on a scanned transmitter, and the device refuses DRM ones.
+      if (e.freqHz === null || e.DRM) return null;
+      return (
+        <Button component={Link} to={`/watch/${e.GuideNumber}`} size="compact-xs" variant="light">
+          Watch
+        </Button>
       );
     },
   }),

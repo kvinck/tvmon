@@ -10,6 +10,7 @@ import {
   Signaling,
   Station,
   Tuner,
+  WatchState,
 } from "@/types/api";
 
 async function get<T>(path: string, fallback: string): Promise<T> {
@@ -56,6 +57,22 @@ export const requestScan = () => send("post", "/scan", "Failed to start band sca
 export const requestSurvey = () => send("post", "/survey", "Failed to start survey");
 export const startAim = (freqHz: number) => send("post", "/aim", "Failed to start aiming", { freqHz });
 export const stopAim = () => send("delete", "/aim", "Failed to stop aiming");
+export const fetchWatch = () => get<WatchState>("/watch", "Failed to load the watch session");
+
+export async function startWatch(vchannel: string): Promise<WatchState> {
+  try {
+    const { data } = await apiClient.post<WatchState>("/watch", { vchannel });
+    return data;
+  } catch (error) {
+    throw new Error(getApiErrorMessage(error, "Failed to start the channel"));
+  }
+}
+
+export const stopWatch = () => send("delete", "/watch", "Failed to stop the channel");
+
+/** The live playlist; segment URLs in it resolve relative to this. */
+export const WATCH_PLAYLIST_URL = "/api/watch/hls/index.m3u8";
+
 export const forgetStation = (freqHz: number) => send("delete", `/stations/${freqHz}`, "Failed to forget station");
 
 export interface CaptureFile {

@@ -17,6 +17,7 @@ import (
 	"tvmon/internal/hdhr"
 	"tvmon/internal/monitor"
 	"tvmon/internal/store"
+	"tvmon/internal/watch"
 )
 
 // The Vite build writes the single-page app into dist/app; see vite.config.js.
@@ -28,10 +29,11 @@ type server struct {
 	dev   *hdhr.Device
 	store *store.Store
 	mon   *monitor.Monitor
+	watch *watch.Manager
 }
 
-func Handler(dev *hdhr.Device, st *store.Store, mon *monitor.Monitor) http.Handler {
-	s := &server{dev: dev, store: st, mon: mon}
+func Handler(dev *hdhr.Device, st *store.Store, mon *monitor.Monitor, wm *watch.Manager) http.Handler {
+	s := &server{dev: dev, store: st, mon: mon, watch: wm}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/device", s.device)
 	mux.HandleFunc("GET /api/status", s.status)
@@ -49,6 +51,10 @@ func Handler(dev *hdhr.Device, st *store.Store, mon *monitor.Monitor) http.Handl
 	mux.HandleFunc("GET /api/aim", s.aim)
 	mux.HandleFunc("POST /api/aim", s.startAim)
 	mux.HandleFunc("DELETE /api/aim", s.stopAim)
+	mux.HandleFunc("GET /api/watch", s.watchState)
+	mux.HandleFunc("POST /api/watch", s.startWatch)
+	mux.HandleFunc("DELETE /api/watch", s.stopWatch)
+	mux.HandleFunc("GET /api/watch/hls/{file}", s.watchFile)
 
 	app, err := fs.Sub(distFS, "dist/app")
 	if err != nil {

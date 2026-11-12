@@ -5,6 +5,7 @@ import AimPage from "@/pages/AimPage";
 import LineupPage from "@/pages/LineupPage";
 import ScanPage from "@/pages/ScanPage";
 import StationsPage from "@/pages/StationsPage";
+import WatchPage from "@/pages/WatchPage";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -23,6 +24,7 @@ export default function App() {
             <Route path="scan" element={<ScanPage />} />
             <Route path="aim" element={<AimPage />} />
             <Route path="lineup" element={<LineupPage />} />
+            <Route path="watch/:vchannel?" element={<WatchPage />} />
             <Route path="*" element={<Navigate to="/stations" replace />} />
           </Route>
         </Routes>

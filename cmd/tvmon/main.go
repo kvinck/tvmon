@@ -19,6 +19,7 @@ import (
 	"tvmon/internal/hdhr"
 	"tvmon/internal/monitor"
 	"tvmon/internal/store"
+	"tvmon/internal/watch"
 	"tvmon/internal/web"
 )
 
@@ -35,6 +36,7 @@ func run() error {
 	dbPath := flag.String("db", "tvmon.db", "SQLite database path")
 	interval := flag.Duration("interval", 15*time.Minute, "pause between surveys of all transmitters")
 	dwell := flag.Duration("dwell", 5*time.Second, "measurement time per transmitter in a survey")
+	ffmpeg := flag.String("ffmpeg", "ffmpeg", "ffmpeg executable for watching channels in the browser")
 	atsc3Tuners := flag.String("atsc3-tuners", "0,1", "comma-separated tuner indexes that support ATSC 3.0 (FLEX 4K: 0,1)")
 	flag.Parse()
 	if *device == "" {
@@ -75,7 +77,8 @@ func run() error {
 		mon.Run(ctx)
 	}()
 
-	srv := &http.Server{Addr: *listen, Handler: web.Handler(dev, st, mon), ReadHeaderTimeout: 10 * time.Second}
+	watcher := watch.New(ctx, *ffmpeg)
+	srv := &http.Server{Addr: *listen, Handler: web.Handler(dev, st, mon, watcher), ReadHeaderTimeout: 10 * time.Second}
 	srvErr := make(chan error, 1)
 	go func() {
 		slog.Info("listening", "addr", *listen)
@@ -91,6 +94,7 @@ func run() error {
 	defer cancel()
 	srv.Shutdown(shutdownCtx)
 	// Release every tuner this process locked before exiting.
+	watcher.Stop()
 	mon.StopAim()
 	<-monDone
 	if errors.Is(err, http.ErrServerClosed) {

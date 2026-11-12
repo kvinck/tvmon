@@ -24,6 +24,7 @@ export const TABS = [
   { path: "scan", label: "Band scan" },
   { path: "aim", label: "Aim antenna" },
   { path: "lineup", label: "Lineup" },
+  { path: "watch", label: "Watch" },
 ] as const;
 
 function activityText(status: MonitorStatus): string {

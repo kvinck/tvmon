@@ -11,12 +11,15 @@ import {
   fetchStations,
   fetchStatus,
   fetchTuners,
+  fetchWatch,
   forgetStation,
   refreshSignaling,
   requestScan,
   requestSurvey,
   startAim,
+  startWatch,
   stopAim,
+  stopWatch,
 } from "@/services/tvmonApi";
 import { MonitorStatus } from "@/types/api";
 
@@ -131,5 +134,29 @@ export function useRefreshSignaling(freqHz: number) {
   return useMutation({
     mutationFn: () => refreshSignaling(freqHz),
     onSuccess: (snapshot) => queryClient.setQueryData(["stations", freqHz, "signaling"], snapshot),
+  });
+}
+
+/** Polls quickly while a session is starting, then slowly to notice it ending. */
+export const useWatch = () =>
+  useQuery({
+    queryKey: ["watch"],
+    queryFn: fetchWatch,
+    refetchInterval: (query) => (query.state.data?.session && !query.state.data.session.ready ? 1000 : 5000),
+  });
+
+export function useStartWatch() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: startWatch,
+    onSuccess: (state) => queryClient.setQueryData(["watch"], state),
+  });
+}
+
+export function useStopWatch() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: stopWatch,
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["watch"] }),
   });
 }

@@ -288,3 +288,24 @@ export interface Signaling {
   tables: LLSTableInfo[];
   errors: string[];
 }
+
+/** The channel being transcoded for the browser. */
+export interface WatchSession {
+  vchannel: string;
+  name: string;
+  standard: Standard;
+  /** False for ATSC 3.0 when the server's ffmpeg cannot decode AC-4. */
+  audio: boolean;
+  started: string;
+  /** The playlist exists and can be loaded. */
+  ready: boolean;
+}
+
+export interface WatchState {
+  /** False when ffmpeg is not installed on the server. */
+  available: boolean;
+  ac4: boolean;
+  session: WatchSession | null;
+  /** Why the last session ended on its own, or "". */
+  error: string;
+}

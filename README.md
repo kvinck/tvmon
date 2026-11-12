@@ -40,13 +40,20 @@ dependencies. History is kept in a local SQLite file.
   antenna alignment.
 - **Tuners and lineup**: live state of every tuner, including which client is
   using it, and the device lineup cross-referenced to RF channels.
+- **Watch**: plays any channel of a scanned transmitter in the browser as a
+  480p preview, transcoded with ffmpeg. ATSC 3.0 audio is AC-4, which stock
+  ffmpeg cannot decode, so 3.0 channels play without sound unless the
+  configured ffmpeg has an AC-4 decoder. DRM-protected channels cannot be
+  played.
 
 ## Sharing tuners with a DVR
 
 tvmon only uses a tuner that is idle, and it holds the tuner's lockkey while
 measuring. Background work uses one tuner at a time; an aim session uses one
 more until stopped. If every suitable tuner is busy, the transmitter is
-skipped for that survey rather than recorded as a failure. ATSC 3.0 can only
+skipped for that survey rather than recorded as a failure. Watching a channel
+uses one more tuner until the player is stopped or no browser has fetched it
+for 30 seconds. ATSC 3.0 can only
 be received on tuners 0 and 1 of the FLEX 4K (`-atsc3-tuners`).
 
 Locks are released on a normal stop (SIGINT/SIGTERM). If the process is
@@ -86,6 +93,7 @@ The container needs network access to the HDHomeRun (a bridged interface on
 the same LAN). Copy the binary and deploy files into the container, then:
 
 ```sh
+apt install ffmpeg   # optional, for watching channels in the browser
 install -m 0755 tvmon-linux-amd64 /usr/local/bin/tvmon
 useradd --system --no-create-home --shell /usr/sbin/nologin tvmon
 install -m 0644 deploy/tvmon.default /etc/default/tvmon   # edit TVMON_DEVICE
@@ -107,3 +115,4 @@ Then browse to `http://<container-ip>:8080`.
 | `-interval`     | `15m`      | Pause between surveys of all transmitters    |
 | `-dwell`        | `5s`       | Measurement time per transmitter in a survey |
 | `-atsc3-tuners` | `0,1`      | Tuner indexes that support ATSC 3.0          |
+| `-ffmpeg`       | `ffmpeg`   | ffmpeg executable for watching channels      |
