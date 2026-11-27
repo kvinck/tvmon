@@ -5,7 +5,38 @@ broadcasts received by an HDHomeRun tuner (built against an HDHomeRun FLEX 4K).
 
 It talks to the tuner directly over the HDHomeRun control protocol (TCP 65001)
 and its HTTP API, so the host needs no libhdhomerun or other runtime
-dependencies. History is kept in a local SQLite file.
+dependencies. History is kept in a local SQLite file. The result is a single
+static binary with the web UI embedded.
+
+## Requirements
+
+- An HDHomeRun tuner on the same LAN. ATSC 3.0 features need a model with
+  ATSC 3.0 tuners, such as the FLEX 4K. Packet capture and broadcast signaling
+  need the device's DEV (beta) firmware channel.
+- To build: Go 1.27+ and Node.js with npm.
+- Optional: `ffmpeg` on the tvmon host for watching channels in the browser.
+
+## Quick start
+
+```sh
+make build
+./tvmon -device <hdhomerun-ip>
+```
+
+Open `http://localhost:8080`. The first start runs a band scan to find every
+transmitter you receive, then surveys them every 15 minutes.
+
+The dashboard has these tabs:
+
+- **Stations**: every transmitter, with its health, signal history and
+  per-station analysis.
+- **Band scan**: signal power and SNR across every RF channel. You can also
+  start a new scan here.
+- **Aim antenna**: once-a-second readings from one transmitter for antenna
+  alignment.
+- **Map**: transmitter sites on a street map and on a bearing and distance plot.
+- **Lineup**: the device's channel lineup mapped to RF channels.
+- **Watch**: a browser preview of any scanned channel.
 
 ## What it does
 
@@ -68,16 +99,22 @@ measuring. Band scans and surveys spread their work across every idle tuner
 at once, so while one runs, other clients may find no tuner free; an aim
 session uses one more until stopped. If every suitable tuner is busy, the
 transmitter is skipped for that survey rather than recorded as a failure.
-Watching a channel
-uses one more tuner until the player is stopped or no browser has fetched it
-for 30 seconds. ATSC 3.0 can only
-be received on tuners 0 and 1 of the FLEX 4K (`-atsc3-tuners`).
+Watching a channel uses one more tuner until the player is stopped or no
+browser has fetched it for 30 seconds. ATSC 3.0 can only be received on tuners
+0 and 1 of the FLEX 4K (`-atsc3-tuners`).
 
 Locks are released on a normal stop (SIGINT/SIGTERM). If the process is
 killed outright, the device keeps the tuner locked; on the next start tvmon
 releases any tuner locked by its own IP address. Because the device records
 only the owner's IP, run tvmon on a host (such as a dedicated LXC) where no
 other program locks HDHomeRun tuners.
+
+## Network access
+
+tvmon talks to the HDHomeRun on your LAN. It contacts the internet only when
+you ask it to download the FCC LMS database from the Map tab. The browser also
+loads map tiles from openstreetmap.org when the Map tab is open. Your antenna
+location is stored only in the local SQLite database.
 
 ## Build
 
@@ -133,3 +170,7 @@ Then browse to `http://<container-ip>:8080`.
 | `-dwell`        | `5s`       | Measurement time per transmitter in a survey |
 | `-atsc3-tuners` | `0,1`      | Tuner indexes that support ATSC 3.0          |
 | `-ffmpeg`       | `ffmpeg`   | ffmpeg executable for watching channels      |
+
+## License
+
+[MIT](LICENSE)
