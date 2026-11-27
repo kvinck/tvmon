@@ -105,6 +105,14 @@ func (d *Device) AcquireLock(tuner int, lockkey uint32) error {
 	return err
 }
 
+// RenewLock re-asserts a lock this client holds. The FLEX 4K drops a lock
+// about 30 seconds after the last set made with its lockkey; reads do not
+// count.
+func (d *Device) RenewLock(tuner int, lockkey uint32) error {
+	_, err := d.Set(TunerItem(tuner, "lockkey"), strconv.FormatUint(uint64(lockkey), 10), lockkey)
+	return err
+}
+
 func (d *Device) ReleaseLock(tuner int, lockkey uint32) error {
 	_, err := d.Set(TunerItem(tuner, "lockkey"), "none", lockkey)
 	return err

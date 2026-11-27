@@ -2,6 +2,7 @@ package monitor
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"slices"
 	"time"
@@ -111,6 +112,16 @@ func (m *Monitor) Aim() *AimState {
 	return &s
 }
 
+// endAim clears sess as the current session unless StopAim or StartAim
+// already replaced it.
+func (m *Monitor) endAim(sess *aimSession) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.aim == sess {
+		m.aim = nil
+	}
+}
+
 func (m *Monitor) aimLoop(ctx context.Context, l lease, sess *aimSession) {
 	defer close(sess.done)
 	defer m.release(l)
@@ -124,18 +135,27 @@ func (m *Monitor) aimLoop(ctx context.Context, l lease, sess *aimSession) {
 			return
 		case <-ticker.C:
 		}
+		// A session only reads after tuning, and the device drops a lock
+		// that sees no keyed sets for about 30 seconds. A dropped lock
+		// leaves release unable to untune, so the tuner would stay in use.
+		if err := m.dev.RenewLock(l.tuner, l.key); err != nil {
+			if _, ok := errors.AsType[*hdhr.DeviceError](err); ok {
+				slog.Warn("aim lost its tuner lock; ending session", "tuner", l.tuner, "err", err)
+				m.endAim(sess)
+				return
+			}
+			slog.Warn("aim lock renewal", "tuner", l.tuner, "err", err)
+		}
 		if time.Now().Before(settled) {
 			continue
 		}
 
 		m.mu.Lock()
 		idle := time.Since(sess.lastPoll) > aimIdleTimeout
-		if idle && m.aim == sess {
-			m.aim = nil
-		}
 		m.mu.Unlock()
 		if idle {
 			slog.Info("aim session idle; releasing tuner", "tuner", l.tuner)
+			m.endAim(sess)
 			return
 		}
 
