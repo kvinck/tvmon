@@ -118,6 +118,47 @@ export interface Station {
   plpGroups: number[][];
 }
 
+export interface TransportStream {
+  pid: number;
+  type: number;
+  codec: string;
+  languages?: string[];
+  captions?: { language: string; digital: boolean; number: number }[];
+  video?: {
+    width: number;
+    height: number;
+    frameRate?: number;
+    aspectRatio?: string;
+    chroma?: string;
+    progressive?: boolean;
+    headerBps?: number;
+  };
+  audio?: { sampleRate: number; channelLayout: string; headerBps: number };
+}
+
+export interface TransportSnapshot {
+  captured: string;
+  tsid: number;
+  patVersion: number;
+  packets: number;
+  bitrate: number;
+  continuityErrors: number;
+  transportErrors: number;
+  crcFailures: number;
+  programs: {
+    number: number;
+    channel?: string;
+    name?: string;
+    sourceId?: number;
+    pmtPid: number;
+    pcrPid?: number;
+    streams: TransportStream[];
+    packets: number;
+  }[];
+  pids: { id: number; label?: string; packets: number }[];
+  tables: { id: number; name: string; sections: number; crcFailures: number }[];
+}
+
 export type CaptureFormat = "alp-pcap" | "ipv4-pcap";
 
 export interface CaptureRequest {

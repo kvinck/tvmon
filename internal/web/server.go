@@ -47,6 +47,8 @@ func Handler(dev *hdhr.Device, st *store.Store, mon *monitor.Monitor, wm *watch.
 	mux.HandleFunc("GET /api/stations/{freq}/capture", s.capture)
 	mux.HandleFunc("GET /api/stations/{freq}/signaling", s.signaling)
 	mux.HandleFunc("POST /api/stations/{freq}/signaling", s.refreshSignaling)
+	mux.HandleFunc("GET /api/stations/{freq}/transport", s.transport)
+	mux.HandleFunc("POST /api/stations/{freq}/transport", s.transport)
 	mux.HandleFunc("GET /api/lineup", s.lineup)
 	mux.HandleFunc("GET /api/scan", s.latestScan)
 	mux.HandleFunc("POST /api/scan", s.requestScan)
@@ -255,6 +257,7 @@ func (s *server) deleteStation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.mon.ForgetSignaling(freq)
+	s.mon.ForgetTransport(freq)
 	w.WriteHeader(http.StatusNoContent)
 }
 

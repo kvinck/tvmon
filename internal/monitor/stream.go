@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/url"
 	"sync"
+	"time"
 
 	"tvmon/internal/hdhr"
 )
@@ -74,6 +75,21 @@ func (m *Monitor) openStream(ctx context.Context, tuners []int, holder, resource
 		}, nil
 	}
 	return nil, ErrNoTuner
+}
+
+// openStreamAfterRelease allows the device a moment to free a tuner after
+// another survey job has finished using it.
+func (m *Monitor) openStreamAfterRelease(ctx context.Context, tuners []int, holder, resource string, query url.Values) (*TunerStream, error) {
+	deadline := time.Now().Add(tunerReleaseWait)
+	for {
+		stream, err := m.openStream(ctx, tuners, holder, resource, query)
+		if !errors.Is(err, ErrNoTuner) || !time.Now().Before(deadline) {
+			return stream, err
+		}
+		if err := sleep(ctx, 500*time.Millisecond); err != nil {
+			return nil, err
+		}
+	}
 }
 
 // claim records holder for tuner unless this application already uses it.

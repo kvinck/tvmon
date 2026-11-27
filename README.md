@@ -29,6 +29,12 @@ dependencies. History is kept in a local SQLite file.
   subframes).
 - **Packet capture** (DEV firmware): downloads an ALP or IPv4 packet capture
   of an ATSC 3.0 PLP selection for Wireshark.
+- **Transport stream** (ATSC 1.0): captures the full RF multiplex for eight
+  seconds during each successful survey visit or on demand from the station
+  page. The latest capture shows program and stream PIDs, MPEG-2 video and AC-3
+  audio format details, caption signaling, measured bandwidth by program and
+  PID (including null packets), and continuity, transport, and table CRC
+  errors observed in the capture.
 - **Broadcast signaling** (DEV firmware): each survey captures a few seconds
   of every decodable ATSC 3.0 PLP selection and decodes its low level
   signaling: the service list with delivery protocol and DRM, hidden and

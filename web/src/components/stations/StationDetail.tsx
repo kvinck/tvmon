@@ -18,8 +18,9 @@ import HistoryChart from "@/components/HistoryChart";
 import CaptureCard from "@/components/stations/CaptureCard";
 import SignalingCard from "@/components/stations/SignalingCard";
 import SignalMap from "@/components/stations/SignalMap";
+import TransportCard from "@/components/stations/TransportCard";
 import StatTile from "@/components/StatTile";
-import { useForgetStation, useSignaling, useStartAim, useStationSamples } from "@/hooks/api/useTvmon";
+import { useForgetStation, useSignaling, useStartAim, useStationSamples, useTransport } from "@/hooks/api/useTvmon";
 import { STANDARD_COLOR } from "@/theme";
 import { L1Basic, Station, Summary } from "@/types/api";
 import { ago, hexId, mhz, num } from "@/utils/format";
@@ -183,6 +184,7 @@ export default function StationDetail({ station }: { station: Station }) {
   const forget = useForgetStation();
   const atsc3 = station.standard === "atsc3";
   const { data: signaling = null } = useSignaling(station.freqHz, atsc3);
+  const transport = useTransport(station.freqHz, !atsc3);
   const [confirming, confirm] = useDisclosure(false);
 
   const color = STANDARD_COLOR[station.standard];
@@ -314,8 +316,17 @@ export default function StationDetail({ station }: { station: Station }) {
 
       {atsc3 && <CaptureCard station={station} />}
 
+      {!atsc3 && (
+        <TransportCard
+          station={station}
+          snapshot={transport.data ?? null}
+          loadError={transport.error}
+          loading={transport.isPending}
+        />
+      )}
+
       <SimpleGrid cols={{ base: 1, lg: 2 }} spacing="md">
-        {!signaling?.services.length && <ServicesCard station={station} />}
+        {!signaling?.services.length && !transport.data && <ServicesCard station={station} />}
         {station.l1 && <L1Card l1={station.l1} />}
       </SimpleGrid>
     </Stack>

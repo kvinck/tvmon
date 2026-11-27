@@ -115,20 +115,10 @@ func decoded(plps []hdhr.PLP, group []int) bool {
 
 func (m *Monitor) captureGroup(ctx context.Context, freqHz int64, plps []int, tuners []int) (atsc3.GroupCapture, error) {
 	query := url.Values{"format": {"ipv4-pcap"}, "duration": {strconv.Itoa(signalingSeconds)}}
-	deadline := time.Now().Add(tunerReleaseWait)
-	for {
-		stream, err := m.openStream(ctx, tuners, "signaling", hdhr.CaptureResource(freqHz, plps), query)
-		if errors.Is(err, ErrNoTuner) && time.Now().Before(deadline) {
-			if err := sleep(ctx, 500*time.Millisecond); err != nil {
-				return atsc3.GroupCapture{}, err
-			}
-			continue
-		}
-		if err != nil {
-			return atsc3.GroupCapture{}, err
-		}
-		c := atsc3.ReadCapture(stream, plps)
-		stream.Close()
-		return c, nil
+	stream, err := m.openStreamAfterRelease(ctx, tuners, "signaling", hdhr.CaptureResource(freqHz, plps), query)
+	if err != nil {
+		return atsc3.GroupCapture{}, err
 	}
+	defer stream.Close()
+	return atsc3.ReadCapture(stream, plps), nil
 }

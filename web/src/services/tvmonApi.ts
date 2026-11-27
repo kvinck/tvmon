@@ -12,6 +12,7 @@ import {
   Signaling,
   Station,
   TransmitterMap,
+  TransportSnapshot,
   Tuner,
   WatchState,
 } from "@/types/api";
@@ -53,6 +54,18 @@ export async function refreshSignaling(freqHz: number): Promise<Signaling> {
     return data;
   } catch (error) {
     throw new Error(getApiErrorMessage(error, "Failed to read signaling"));
+  }
+}
+
+export const fetchTransport = (freqHz: number) =>
+  get<TransportSnapshot | null>(`/stations/${freqHz}/transport`, "Failed to load transport stream details");
+
+export async function refreshTransport(freqHz: number): Promise<TransportSnapshot> {
+  try {
+    const { data } = await apiClient.post<TransportSnapshot>(`/stations/${freqHz}/transport`);
+    return data;
+  } catch (error) {
+    throw new Error(getApiErrorMessage(error, "Failed to capture the transport stream"));
   }
 }
 

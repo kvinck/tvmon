@@ -64,9 +64,9 @@ func (d *Device) OpenStream(ctx context.Context, tuner int, resource string, que
 // they are wanted; their lifetime is bounded by the request context.
 var streamClient = &http.Client{}
 
-// CaptureResource names an ATSC 3.0 frequency and PLP selection in the form
-// the DEV firmware's capture formats accept, such as "ch539000000p0p1".
-// An empty plps lets the device choose its default PLP.
+// CaptureResource addresses an RF frequency such as "ch201000000" for an
+// ATSC 1.0 full multiplex. For an ATSC 3.0 capture, plps selects the PLPs
+// (e.g. "ch539000000p0p1"); an empty selection uses the device's default.
 func CaptureResource(freqHz int64, plps []int) string {
 	var b strings.Builder
 	b.WriteString("ch")

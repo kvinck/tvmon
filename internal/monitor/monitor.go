@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"tvmon/internal/atsc1"
 	"tvmon/internal/atsc3"
 	"tvmon/internal/hdhr"
 	"tvmon/internal/store"
@@ -46,6 +47,8 @@ type Monitor struct {
 	// signaling holds each ATSC 3.0 transmitter's latest snapshot.
 	signaling     map[int64]atsc3.Snapshot
 	signalingBusy map[int64]bool
+	transport     map[int64]atsc1.Snapshot
+	transportBusy map[int64]context.CancelFunc
 }
 
 func New(dev *hdhr.Device, st *store.Store, cfg Config) *Monitor {
@@ -66,6 +69,8 @@ func New(dev *hdhr.Device, st *store.Store, cfg Config) *Monitor {
 		holders:       map[int]string{},
 		signaling:     map[int64]atsc3.Snapshot{},
 		signalingBusy: map[int64]bool{},
+		transport:     map[int64]atsc1.Snapshot{},
+		transportBusy: map[int64]context.CancelFunc{},
 	}
 }
 
@@ -369,9 +374,9 @@ func (m *Monitor) readIdentity(ctx context.Context, tuner int, std hdhr.Standard
 
 // surveyProgress counts finished survey work for the activity shown in the UI.
 type surveyProgress struct {
-	m                                        *Monitor
-	mu                                       sync.Mutex
-	total, sampled, signaling, signalingDone int
+	m                                    *Monitor
+	mu                                   sync.Mutex
+	total, sampled, details, detailsDone int
 }
 
 func (p *surveyProgress) update(f func()) {
@@ -379,14 +384,14 @@ func (p *surveyProgress) update(f func()) {
 	defer p.mu.Unlock()
 	f()
 	text := fmt.Sprintf("survey: %d/%d sampled", p.sampled, p.total)
-	if p.signaling > 0 {
-		text += fmt.Sprintf(", signaling %d/%d", p.signalingDone, p.signaling)
+	if p.details > 0 {
+		text += fmt.Sprintf(", station details %d/%d", p.detailsDone, p.details)
 	}
 	p.m.setActivity("%s", text)
 }
 
 // survey samples every known transmitter on all idle tuners at once, then
-// reads the signaling of each ATSC 3.0 transmitter that locked.
+// captures transport or signaling details for each transmitter that locked.
 func (m *Monitor) survey(ctx context.Context) {
 	txs, err := m.store.Transmitters(ctx)
 	if err != nil {
@@ -406,11 +411,11 @@ func (m *Monitor) survey(ctx context.Context) {
 					return err
 				}
 				prog.update(func() { prog.sampled++ })
-				if err != nil || tx.Standard != hdhr.ATSC3 || !smp.Locked {
+				if err != nil || !smp.Locked {
 					return err
 				}
-				prog.update(func() { prog.signaling++ })
-				p.add(m.signalingJob(tx, smp.PLPs, prog))
+				prog.update(func() { prog.details++ })
+				p.add(m.detailsJob(tx, smp.PLPs, prog))
 				return nil
 			},
 		})
@@ -431,17 +436,23 @@ func (m *Monitor) survey(ctx context.Context) {
 
 const readingEvery = 500 * time.Millisecond
 
-func (m *Monitor) signalingJob(tx store.Transmitter, plps []hdhr.PLP, prog *surveyProgress) job {
+func (m *Monitor) detailsJob(tx store.Transmitter, plps []hdhr.PLP, prog *surveyProgress) job {
+	atsc3 := tx.Standard == hdhr.ATSC3
 	return job{
-		name:  fmt.Sprintf("signaling RF %d", tx.RFChannel),
-		atsc3: true,
+		name:  fmt.Sprintf("station details RF %d", tx.RFChannel),
+		atsc3: atsc3,
 		run: func(ctx context.Context, tuner int) error {
-			_, err := m.refreshSignaling(ctx, tx.FreqHz, plps, []int{tuner})
+			var err error
+			if atsc3 {
+				_, err = m.refreshSignaling(ctx, tx.FreqHz, plps, []int{tuner})
+			} else {
+				_, err = m.refreshTransport(ctx, tx.FreqHz, []int{tuner})
+			}
 			if errors.Is(err, ErrNoTuner) {
 				return errTunerBusy
 			}
-			prog.update(func() { prog.signalingDone++ })
-			if errors.Is(err, ErrSignalingBusy) {
+			prog.update(func() { prog.detailsDone++ })
+			if errors.Is(err, ErrSignalingBusy) || errors.Is(err, ErrTransportBusy) {
 				return nil // someone refreshed it from the UI
 			}
 			return err

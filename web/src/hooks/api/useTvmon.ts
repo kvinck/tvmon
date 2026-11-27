@@ -12,10 +12,12 @@ import {
   fetchStations,
   fetchStatus,
   fetchTransmitterMap,
+  fetchTransport,
   fetchTuners,
   fetchWatch,
   forgetStation,
   refreshSignaling,
+  refreshTransport,
   requestScan,
   requestSurvey,
   setReceiver,
@@ -56,7 +58,7 @@ function scanKey(status: MonitorStatus | undefined): string {
  * Invalidates data that the monitor's background work changes: the band scan
  * after every probed channel (so the scan page updates live), and stations
  * whenever the monitor moves on to its next step, which means it has just
- * stored a sample or a signaling snapshot.
+ * stored a sample or a broadcast details snapshot.
  */
 export function useMonitorRefresh(status: MonitorStatus | undefined) {
   const queryClient = useQueryClient();
@@ -137,6 +139,22 @@ export function useRefreshSignaling(freqHz: number) {
   return useMutation({
     mutationFn: () => refreshSignaling(freqHz),
     onSuccess: (snapshot) => queryClient.setQueryData(["stations", freqHz, "signaling"], snapshot),
+  });
+}
+
+export const useTransport = (freqHz: number, enabled: boolean) =>
+  useQuery({
+    queryKey: ["stations", freqHz, "transport"],
+    queryFn: () => fetchTransport(freqHz),
+    enabled,
+    refetchInterval: 60_000,
+  });
+
+export function useRefreshTransport(freqHz: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => refreshTransport(freqHz),
+    onSuccess: (snapshot) => queryClient.setQueryData(["stations", freqHz, "transport"], snapshot),
   });
 }
 
