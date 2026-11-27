@@ -38,6 +38,8 @@ func run() error {
 	dwell := flag.Duration("dwell", 5*time.Second, "measurement time per transmitter in a survey")
 	ffmpeg := flag.String("ffmpeg", "ffmpeg", "ffmpeg executable for watching channels in the browser")
 	atsc3Tuners := flag.String("atsc3-tuners", "0,1", "comma-separated tuner indexes that support ATSC 3.0 (FLEX 4K: 0,1)")
+	reserve1 := flag.Int("reserve-atsc1", 0, "idle tuners able to receive ATSC 1.0 that scans and surveys leave for other clients")
+	reserve3 := flag.Int("reserve-atsc3", 0, "idle ATSC 3.0 tuners that scans and surveys leave for other clients")
 	flag.Parse()
 	if *device == "" {
 		flag.Usage()
@@ -58,6 +60,9 @@ func run() error {
 		return fmt.Errorf("contact HDHomeRun at %s: %w", *device, err)
 	}
 	slog.Info("device", "model", info.ModelNumber, "id", info.DeviceID, "firmware", info.FirmwareVersion, "tuners", info.TunerCount)
+	if err := checkReserve(*reserve1, *reserve3, info.TunerCount, atsc3); err != nil {
+		return err
+	}
 
 	st, err := store.Open(*dbPath)
 	if err != nil {
@@ -66,10 +71,12 @@ func run() error {
 	defer st.Close()
 
 	mon := monitor.New(dev, st, monitor.Config{
-		TunerCount:  info.TunerCount,
-		ATSC3Tuners: atsc3,
-		Interval:    *interval,
-		Dwell:       *dwell,
+		TunerCount:   info.TunerCount,
+		ATSC3Tuners:  atsc3,
+		Interval:     *interval,
+		Dwell:        *dwell,
+		ReserveATSC1: *reserve1,
+		ReserveATSC3: *reserve3,
 	})
 	monDone := make(chan struct{})
 	go func() {
@@ -117,4 +124,19 @@ func parseTunerList(s string) ([]int, error) {
 		out = append(out, n)
 	}
 	return out, nil
+}
+
+// checkReserve rejects reserves that would leave no tuner at all for scans
+// and surveys, or that ask for more ATSC 3.0 tuners than the device has.
+func checkReserve(reserve1, reserve3, tunerCount int, atsc3 []int) error {
+	if reserve1 < 0 || reserve3 < 0 {
+		return errors.New("-reserve-atsc1 and -reserve-atsc3 must not be negative")
+	}
+	if reserve1 >= tunerCount {
+		return fmt.Errorf("-reserve-atsc1 %d leaves none of the device's %d tuners for scans and surveys", reserve1, tunerCount)
+	}
+	if reserve3 > len(atsc3) {
+		return fmt.Errorf("-reserve-atsc3 %d exceeds the %d ATSC 3.0 tuners", reserve3, len(atsc3))
+	}
+	return nil
 }

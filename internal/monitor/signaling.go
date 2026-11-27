@@ -44,11 +44,11 @@ func (m *Monitor) ForgetSignaling(freqHz int64) {
 // default PLP. It returns ErrNoTuner, keeping the previous snapshot, when
 // no ATSC 3.0 tuner is free.
 func (m *Monitor) RefreshSignaling(ctx context.Context, freqHz int64, plps []hdhr.PLP) (atsc3.Snapshot, error) {
-	return m.refreshSignaling(ctx, freqHz, plps, m.candidates(hdhr.ATSC3))
+	return m.refreshSignaling(ctx, freqHz, plps, tunerChoice{tuners: m.candidates(hdhr.ATSC3)})
 }
 
-// refreshSignaling is RefreshSignaling using only the given tuners.
-func (m *Monitor) refreshSignaling(ctx context.Context, freqHz int64, plps []hdhr.PLP, tuners []int) (atsc3.Snapshot, error) {
+// refreshSignaling is RefreshSignaling using only the chosen tuners.
+func (m *Monitor) refreshSignaling(ctx context.Context, freqHz int64, plps []hdhr.PLP, choice tunerChoice) (atsc3.Snapshot, error) {
 	m.mu.Lock()
 	if m.signalingBusy[freqHz] {
 		m.mu.Unlock()
@@ -75,7 +75,7 @@ func (m *Monitor) refreshSignaling(ctx context.Context, freqHz int64, plps []hdh
 			captures = append(captures, atsc3.GroupCapture{PLPs: group, Err: errNotDecoding})
 			continue
 		}
-		c, err := m.captureGroup(ctx, freqHz, group, tuners)
+		c, err := m.captureGroup(ctx, freqHz, group, choice)
 		if ctx.Err() != nil {
 			return atsc3.Snapshot{}, ctx.Err()
 		}
@@ -113,9 +113,9 @@ func decoded(plps []hdhr.PLP, group []int) bool {
 	return !known
 }
 
-func (m *Monitor) captureGroup(ctx context.Context, freqHz int64, plps []int, tuners []int) (atsc3.GroupCapture, error) {
+func (m *Monitor) captureGroup(ctx context.Context, freqHz int64, plps []int, choice tunerChoice) (atsc3.GroupCapture, error) {
 	query := url.Values{"format": {"ipv4-pcap"}, "duration": {strconv.Itoa(signalingSeconds)}}
-	stream, err := m.openStreamAfterRelease(ctx, tuners, "signaling", hdhr.CaptureResource(freqHz, plps), query)
+	stream, err := m.openStreamAfterRelease(ctx, choice, "signaling", hdhr.CaptureResource(freqHz, plps), query)
 	if err != nil {
 		return atsc3.GroupCapture{}, err
 	}

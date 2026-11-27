@@ -103,6 +103,15 @@ Watching a channel uses one more tuner until the player is stopped or no
 browser has fetched it for 30 seconds. ATSC 3.0 can only be received on tuners
 0 and 1 of the FLEX 4K (`-atsc3-tuners`).
 
+To keep tuners free for a DVR, `-reserve-atsc1` and `-reserve-atsc3` set how
+many idle tuners able to receive each standard that band scans and surveys
+always leave untouched. An idle ATSC 3.0 tuner counts toward both. For example, on a FLEX 4K
+`-reserve-atsc1 2 -reserve-atsc3 1` lets a DVR record an ATSC 3.0 channel and
+an ATSC 1.0 channel at any moment. Aim, Watch and the on-demand capture and
+refresh buttons are your own requests and use any idle tuner. A reserve equal
+to the number of ATSC 3.0 tuners stops ATSC 3.0 transmitters from being
+surveyed.
+
 Locks are released on a normal stop (SIGINT/SIGTERM). If the process is
 killed outright, the device keeps the tuner locked; on the next start tvmon
 releases any tuner locked by its own IP address. Because the device records
@@ -161,15 +170,17 @@ Then browse to `http://<container-ip>:8080`.
 
 ## Flags
 
-| Flag            | Default    | Meaning                                      |
-| --------------- | ---------- | -------------------------------------------- |
-| `-device`       | (required) | HDHomeRun IP address or hostname             |
-| `-listen`       | `:8080`    | HTTP listen address                          |
-| `-db`           | `tvmon.db` | SQLite database path                         |
-| `-interval`     | `15m`      | Pause between surveys of all transmitters    |
-| `-dwell`        | `5s`       | Measurement time per transmitter in a survey |
-| `-atsc3-tuners` | `0,1`      | Tuner indexes that support ATSC 3.0          |
-| `-ffmpeg`       | `ffmpeg`   | ffmpeg executable for watching channels      |
+| Flag             | Default    | Meaning                                         |
+| ---------------- | ---------- | ----------------------------------------------- |
+| `-device`        | (required) | HDHomeRun IP address or hostname                |
+| `-listen`        | `:8080`    | HTTP listen address                             |
+| `-db`            | `tvmon.db` | SQLite database path                            |
+| `-interval`      | `15m`      | Pause between surveys of all transmitters       |
+| `-dwell`         | `5s`       | Measurement time per transmitter in a survey    |
+| `-atsc3-tuners`  | `0,1`      | Tuner indexes that support ATSC 3.0             |
+| `-ffmpeg`        | `ffmpeg`   | ffmpeg executable for watching channels         |
+| `-reserve-atsc1` | `0`        | Idle tuners background work leaves for ATSC 1.0 |
+| `-reserve-atsc3` | `0`        | Idle ATSC 3.0 tuners background work leaves     |
 
 ## License
 

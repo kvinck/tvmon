@@ -9,8 +9,8 @@ import (
 )
 
 // errTunerBusy means a worker's tuner is in use by another client or by
-// another part of this application, so the worker stops taking jobs and
-// leaves them to other tuners.
+// another part of this application, or is needed to keep the reserve of idle
+// tuners, so the worker stops taking jobs and leaves them to other tuners.
 var errTunerBusy = errors.New("tuner busy")
 
 // job is one unit of tuner work, such as sampling a transmitter.

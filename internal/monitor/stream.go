@@ -38,13 +38,25 @@ func (s *TunerStream) Close() error {
 // OpenStream streams resource (see hdhr.Device.OpenStream) from the first
 // idle tuner able to receive std. The caller must Close the stream.
 func (m *Monitor) OpenStream(ctx context.Context, std hdhr.Standard, holder, resource string, query url.Values) (*TunerStream, error) {
-	return m.openStream(ctx, m.candidates(std), holder, resource, query)
+	return m.openStream(ctx, tunerChoice{tuners: m.candidates(std)}, holder, resource, query)
 }
 
-// openStream streams resource from the first idle tuner of tuners.
-func (m *Monitor) openStream(ctx context.Context, tuners []int, holder, resource string, query url.Values) (*TunerStream, error) {
-	for _, t := range tuners {
-		if !m.claim(t, holder) {
+// tunerChoice is the tuners a stream may use, in order of preference.
+type tunerChoice struct {
+	tuners []int
+	// background means the stream is background work, which leaves the
+	// reserve of idle tuners to other clients.
+	background bool
+}
+
+// openStream streams resource from the first idle tuner of choice.
+func (m *Monitor) openStream(ctx context.Context, choice tunerChoice, holder, resource string, query url.Values) (*TunerStream, error) {
+	for _, t := range choice.tuners {
+		claimed, err := m.claimFor(choice, t, holder)
+		if err != nil {
+			return nil, err
+		}
+		if !claimed {
 			continue
 		}
 		st, err := m.dev.TunerStatus(t)
@@ -77,12 +89,19 @@ func (m *Monitor) openStream(ctx context.Context, tuners []int, holder, resource
 	return nil, ErrNoTuner
 }
 
+func (m *Monitor) claimFor(choice tunerChoice, t int, holder string) (bool, error) {
+	if choice.background {
+		return m.claimKeepingReserve(t, holder)
+	}
+	return m.claim(t, holder), nil
+}
+
 // openStreamAfterRelease allows the device a moment to free a tuner after
 // another survey job has finished using it.
-func (m *Monitor) openStreamAfterRelease(ctx context.Context, tuners []int, holder, resource string, query url.Values) (*TunerStream, error) {
+func (m *Monitor) openStreamAfterRelease(ctx context.Context, choice tunerChoice, holder, resource string, query url.Values) (*TunerStream, error) {
 	deadline := time.Now().Add(tunerReleaseWait)
 	for {
-		stream, err := m.openStream(ctx, tuners, holder, resource, query)
+		stream, err := m.openStream(ctx, choice, holder, resource, query)
 		if !errors.Is(err, ErrNoTuner) || !time.Now().Before(deadline) {
 			return stream, err
 		}

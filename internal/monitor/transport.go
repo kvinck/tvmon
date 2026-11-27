@@ -36,10 +36,10 @@ func (m *Monitor) ForgetTransport(freqHz int64) {
 }
 
 func (m *Monitor) RefreshTransport(ctx context.Context, freqHz int64) (atsc1.Snapshot, error) {
-	return m.refreshTransport(ctx, freqHz, m.candidates(hdhr.ATSC1))
+	return m.refreshTransport(ctx, freqHz, tunerChoice{tuners: m.candidates(hdhr.ATSC1)})
 }
 
-func (m *Monitor) refreshTransport(ctx context.Context, freqHz int64, tuners []int) (atsc1.Snapshot, error) {
+func (m *Monitor) refreshTransport(ctx context.Context, freqHz int64, choice tunerChoice) (atsc1.Snapshot, error) {
 	// The device may need several seconds to lock before the sample begins.
 	ctx, cancel := context.WithTimeout(ctx, (transportSeconds+15)*time.Second)
 	defer cancel()
@@ -57,7 +57,7 @@ func (m *Monitor) refreshTransport(ctx context.Context, freqHz int64, tuners []i
 	}()
 
 	query := url.Values{"duration": {strconv.Itoa(transportSeconds)}}
-	stream, err := m.openStreamAfterRelease(ctx, tuners, "transport stream", hdhr.CaptureResource(freqHz, nil), query)
+	stream, err := m.openStreamAfterRelease(ctx, choice, "transport stream", hdhr.CaptureResource(freqHz, nil), query)
 	if err != nil {
 		return atsc1.Snapshot{}, err
 	}

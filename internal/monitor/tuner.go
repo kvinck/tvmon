@@ -71,17 +71,69 @@ func (m *Monitor) acquire(std hdhr.Standard, holder string) (lease, error) {
 	return lease{}, ErrNoTuner
 }
 
+// claimKeepingReserve claims tuner t for background work, reporting false
+// when this application already uses it or taking it would leave fewer idle
+// tuners than the reserve for other clients.
+func (m *Monitor) claimKeepingReserve(t int, holder string) (bool, error) {
+	if m.reserve1 == 0 && m.reserve3 == 0 {
+		return m.claim(t, holder), nil
+	}
+	m.reserveMu.Lock()
+	defer m.reserveMu.Unlock()
+	var idle []int
+	for u := range m.tunerCount {
+		if u == t || m.Holder(u) != "" {
+			continue
+		}
+		st, err := m.dev.TunerStatus(u)
+		if err != nil {
+			return false, err
+		}
+		if st.Idle() {
+			idle = append(idle, u)
+		}
+	}
+	if !m.keepsReserve(t, idle) {
+		return false, nil
+	}
+	return m.claim(t, holder), nil
+}
+
+// keepsReserve reports whether taking tuner t leaves the reserved number of
+// idle tuners, given the other tuners that are idle. The ATSC 3.0 reserve
+// only limits taking an ATSC 3.0 tuner, since leaving an ATSC 1.0-only tuner
+// unused would not free one.
+func (m *Monitor) keepsReserve(t int, idle []int) bool {
+	if len(idle) < m.reserve1 {
+		return false
+	}
+	if !m.atsc3Tuners[t] {
+		return true
+	}
+	idle3 := 0
+	for _, u := range idle {
+		if m.atsc3Tuners[u] {
+			idle3++
+		}
+	}
+	return idle3 >= m.reserve3
+}
+
 // tunerReleaseWait covers the moment the device takes to free a tuner after
 // a stream ends, so back-to-back jobs on one tuner do not find it busy.
 const tunerReleaseWait = 3 * time.Second
 
-// lockTuner locks a specific tuner for holder, waiting up to
-// tunerReleaseWait for it to become idle, and returns errTunerBusy if it
-// stays in use.
+// lockTuner locks a specific tuner for background work by holder, waiting up
+// to tunerReleaseWait for it to become idle without breaking the reserve, and
+// returns errTunerBusy if it stays unavailable.
 func (m *Monitor) lockTuner(ctx context.Context, t int, holder string) (lease, error) {
 	deadline := time.Now().Add(tunerReleaseWait)
 	for {
-		if m.claim(t, holder) {
+		claimed, err := m.claimKeepingReserve(t, holder)
+		if err != nil {
+			return lease{}, err
+		}
+		if claimed {
 			l, ok, err := m.lockIdle(t)
 			if ok {
 				return l, nil

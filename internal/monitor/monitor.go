@@ -25,6 +25,11 @@ type Config struct {
 	Interval time.Duration
 	// Dwell is how long each transmitter is measured during a survey.
 	Dwell time.Duration
+	// ReserveATSC1 and ReserveATSC3 are how many idle tuners able to
+	// receive each standard background work leaves free for other clients,
+	// such as a DVR. An idle ATSC 3.0 tuner counts toward both.
+	ReserveATSC1 int
+	ReserveATSC3 int
 }
 
 type Monitor struct {
@@ -34,8 +39,14 @@ type Monitor struct {
 	atsc3Tuners map[int]bool
 	interval    time.Duration
 	dwell       time.Duration
+	reserve1    int
+	reserve3    int
 	scanReq     chan struct{}
 	surveyReq   chan struct{}
+
+	// reserveMu makes checking the reserve and claiming a tuner one step
+	// across background workers, so two cannot both take the last spare.
+	reserveMu sync.Mutex
 
 	mu         sync.Mutex
 	activity   string
@@ -63,6 +74,8 @@ func New(dev *hdhr.Device, st *store.Store, cfg Config) *Monitor {
 		atsc3Tuners:   atsc3Tuners,
 		interval:      cfg.Interval,
 		dwell:         cfg.Dwell,
+		reserve1:      cfg.ReserveATSC1,
+		reserve3:      cfg.ReserveATSC3,
 		scanReq:       make(chan struct{}, 1),
 		surveyReq:     make(chan struct{}, 1),
 		activity:      "idle",
@@ -242,7 +255,7 @@ func (m *Monitor) bandScan(ctx context.Context) error {
 		return ctx.Err()
 	}
 	if len(left) > 0 {
-		slog.Warn("band scan skipped channels: every suitable tuner busy", "channels", len(left))
+		slog.Warn("band scan skipped channels: every suitable tuner busy or reserved", "channels", len(left))
 	}
 	return m.store.FinishScan(ctx, scanID, time.Now())
 }
@@ -422,7 +435,7 @@ func (m *Monitor) survey(ctx context.Context) {
 	}
 	if left := p.run(ctx, m.tunerCount, m.ATSC3Capable); len(left) > 0 && ctx.Err() == nil {
 		// Not a reception failure, so nothing is recorded for them.
-		slog.Info("skipped survey work: every suitable tuner busy", "jobs", len(left))
+		slog.Info("skipped survey work: every suitable tuner busy or reserved", "jobs", len(left))
 	}
 	if ctx.Err() != nil {
 		return
@@ -442,11 +455,12 @@ func (m *Monitor) detailsJob(tx store.Transmitter, plps []hdhr.PLP, prog *survey
 		name:  fmt.Sprintf("station details RF %d", tx.RFChannel),
 		atsc3: atsc3,
 		run: func(ctx context.Context, tuner int) error {
+			choice := tunerChoice{tuners: []int{tuner}, background: true}
 			var err error
 			if atsc3 {
-				_, err = m.refreshSignaling(ctx, tx.FreqHz, plps, []int{tuner})
+				_, err = m.refreshSignaling(ctx, tx.FreqHz, plps, choice)
 			} else {
-				_, err = m.refreshTransport(ctx, tx.FreqHz, []int{tuner})
+				_, err = m.refreshTransport(ctx, tx.FreqHz, choice)
 			}
 			if errors.Is(err, ErrNoTuner) {
 				return errTunerBusy
