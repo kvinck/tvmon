@@ -20,11 +20,23 @@ var ErrNoTuner = errors.New("no idle tuner available")
 const pollEvery = 250 * time.Millisecond
 
 // lease is a tuner this application has locked with a lockkey so that DVR
-// clients will not be handed the tuner mid-measurement.
+// clients will not be handed the tuner mid-measurement. The lock is renewed
+// in the background until release.
 type lease struct {
 	tuner int
 	key   uint32
+	// lost is closed when the device reports that the lock is no longer
+	// held, such as after another client forced it free.
+	lost <-chan struct{}
+	// stopRenewal stops the background renewal and waits for it to finish.
+	stopRenewal func()
 }
+
+// leaseRenewEvery keeps a lease well inside the device's lock timeout: the
+// FLEX 4K drops a lock about 30 seconds after the last set made with its
+// lockkey, and the reads a measurement makes do not count. A dropped lock
+// also makes release fail to untune, leaving the tuner in use.
+const leaseRenewEvery = 10 * time.Second
 
 // candidates orders tuners able to receive std. ATSC 1.0 prefers tuners
 // without ATSC 3.0 support so the scarcer 3.0 tuners stay free for others.
@@ -107,20 +119,59 @@ func (m *Monitor) lockIdle(t int) (lease, bool, error) {
 	// Another client may have tuned between the idle check and the lock.
 	st, err = m.dev.TunerStatus(t)
 	if err != nil || !st.Idle() {
-		m.release(lease{t, key})
+		m.unlock(t, key)
 		return lease{}, false, err
 	}
-	return lease{t, key}, true, nil
+	return m.renewLock(t, key), true, nil
 }
 
+// renewLock starts renewing the lock on tuner t and returns its lease.
+func (m *Monitor) renewLock(t int, key uint32) lease {
+	ctx, cancel := context.WithCancel(context.Background())
+	lost := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		ticker := time.NewTicker(leaseRenewEvery)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+			}
+			err := m.dev.RenewLock(t, key)
+			if _, ok := errors.AsType[*hdhr.DeviceError](err); ok {
+				slog.Warn("tuner lock lost", "tuner", t, "err", err)
+				close(lost)
+				return
+			}
+			if err != nil {
+				slog.Warn("tuner lock renewal", "tuner", t, "err", err)
+			}
+		}
+	}()
+	return lease{tuner: t, key: key, lost: lost, stopRenewal: func() {
+		cancel()
+		<-done
+	}}
+}
+
+// release stops renewing l before unlocking, because a renewal that reached
+// the device after the unlock would lock the tuner again.
 func (m *Monitor) release(l lease) {
-	if err := m.dev.Tune(l.tuner, "none", l.key); err != nil {
-		slog.Warn("untune failed", "tuner", l.tuner, "err", err)
+	l.stopRenewal()
+	m.unlock(l.tuner, l.key)
+}
+
+func (m *Monitor) unlock(t int, key uint32) {
+	if err := m.dev.Tune(t, "none", key); err != nil {
+		slog.Warn("untune failed", "tuner", t, "err", err)
 	}
-	if err := m.dev.ReleaseLock(l.tuner, l.key); err != nil {
-		slog.Warn("lockkey release failed", "tuner", l.tuner, "err", err)
+	if err := m.dev.ReleaseLock(t, key); err != nil {
+		slog.Warn("lockkey release failed", "tuner", t, "err", err)
 	}
-	m.setHolder(l.tuner, "")
+	m.setHolder(t, "")
 }
 
 func channelString(std hdhr.Standard, freqHz int64, plps []int) string {

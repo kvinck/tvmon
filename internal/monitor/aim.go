@@ -2,7 +2,6 @@ package monitor
 
 import (
 	"context"
-	"errors"
 	"log/slog"
 	"slices"
 	"time"
@@ -133,18 +132,11 @@ func (m *Monitor) aimLoop(ctx context.Context, l lease, sess *aimSession) {
 		select {
 		case <-ctx.Done():
 			return
+		case <-l.lost:
+			slog.Warn("aim session lost its tuner lock; ending it", "tuner", l.tuner)
+			m.endAim(sess)
+			return
 		case <-ticker.C:
-		}
-		// A session only reads after tuning, and the device drops a lock
-		// that sees no keyed sets for about 30 seconds. A dropped lock
-		// leaves release unable to untune, so the tuner would stay in use.
-		if err := m.dev.RenewLock(l.tuner, l.key); err != nil {
-			if _, ok := errors.AsType[*hdhr.DeviceError](err); ok {
-				slog.Warn("aim lost its tuner lock; ending session", "tuner", l.tuner, "err", err)
-				m.endAim(sess)
-				return
-			}
-			slog.Warn("aim lock renewal", "tuner", l.tuner, "err", err)
 		}
 		if time.Now().Before(settled) {
 			continue
